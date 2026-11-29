@@ -45,10 +45,12 @@ case ${1:?step} in
     done
     listening=$(ss -ltnH '( sport = :9100 or sport = :8429 or sport = :2020 )' | awk '{print $4}' | sort -u | tr '\n' ' ')
     [[ $listening == '127.0.0.1:2020 127.0.0.1:8429 127.0.0.1:9100 ' ]] || fail "listening on: $listening"
-    curl -fsS http://127.0.0.1:9100/metrics | grep -q '^obs_gpu_temperature_celsius{gpu="0"} 36$' \
-      || fail "node_exporter does not show the GPU"
-    curl -fsS http://127.0.0.1:9100/metrics | grep -q '^node_filesystem_avail_bytes{.*mountpoint="/"' \
-      || fail "node_exporter does not see the file system of the host"
+    # Read whole, then searched: grep -q would stop reading early, and with pipefail the cut
+    # curl would count as a failure.
+    page=$(curl -fsS http://127.0.0.1:9100/metrics)
+    grep -q '^obs_gpu_temperature_celsius{gpu="0"} 36$' <<< "$page" || fail "node_exporter does not show the GPU"
+    grep -q '^node_filesystem_avail_bytes{.*mountpoint="/"' <<< "$page" \
+      || fail "node_exporter does not see the file system of the host: $(grep -m3 '^node_filesystem_avail_bytes' <<< "$page" | tr '\n' ' ')"
     # Read access to the journal, and no packages: the agents need nothing installed on the host.
     getfacl -p /var/log/journal 2>/dev/null | grep -q '^user:svc_runner:r-x' || fail "svc_runner cannot read the journal"
     for p in prometheus-node-exporter systemd-journal-remote; do
