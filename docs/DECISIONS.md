@@ -8,6 +8,8 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 
 ### R1. Sistema de la VM DEV: Ubuntu Server 24.04 x86_64
 
+> **Sustituida por R64** (2026-11-29): la VM DEV es Fedora 44.
+
 - **Decisión:** la VM DEV usa Ubuntu Server 24.04 x86_64, con Podman 4.9 instalado por apt.
 - **Motivo:** DEV sirve para ver sorpresas antes de que lleguen al servidor principal, así que debe llevar la misma versión de Podman (4.9) y la misma base (Ubuntu 24.04). Una distro con Podman 5 aceptaría funciones que fallarían en el servidor principal. La diferencia de arquitectura (x86_64 frente a ARM64) la cubre el workflow `lifecycle`, que corre en ARM64.
 - **Aprobada por:** el operador.
@@ -610,15 +612,26 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - **Nombres y puertos:** nombre corto `obs` ([`NAMING.md`](NAMING.md)): `<entorno>-obs-metrics` (VictoriaMetrics) y `<entorno>-obs-logs` (VictoriaLogs), en `127.0.0.1:18010` y `127.0.0.1:18011`, con `tailscale serve` en los mismos puertos.
   - **Los datos, una carpeta y no un volumen de Podman** (`obs_store_dir`): así pueden estar en un disco externo y moverse copiando una carpeta. Con `obs_store_encrypted: true`, el `apply` se para si esa carpeta no está en un dispositivo cifrado abierto y montado.
   - **Sin healthcheck dentro de los contenedores:** el rol espera a que `/health` responda desde la máquina. Así no depende de qué programas traiga cada imagen, que son mínimas (la de VictoriaLogs, sin shell).
-  - **Los agentes (rol `obs_agent`):**
-    - `node_exporter` y `systemd-journal-upload`, paquetes de Ubuntu, sin sus recomendados.
-    - La configuración de `node_exporter` se escribe antes de instalar el paquete, para que nunca escuche en todas las interfaces.
-    - Si otro programa ocupa su puerto (el `node_exporter` viejo de Docker), el `apply` se para antes de cambiar nada.
-    - `systemd-journal-upload` se para cuando el almacén no responde. Un drop-in de systemd lo vuelve a arrancar cada minuto, sin límite de intentos, y sigue desde su cursor. Así se cumple «sin reintentar sin pausa».
-    - La GPU: `nvidia-smi` cada 30 s, en métricas `obs_gpu_*`. Se omite lo que da `[N/A]`. Corre como root, porque la carpeta de `node_exporter` es de root tal como la deja el paquete. systemd solo le deja escribir en esa carpeta (`ProtectSystem=strict`, `ReadWritePaths=`) y le oculta los homes y `/tmp`.
-    - VictoriaLogs agrupa los logs también por `_SYSTEMD_USER_UNIT` (`-journald.streamFields`). Si no, todos los contenedores de `svc_runner` serían un solo grupo, `user@<uid>.service`.
-    - En una máquina que no es la del almacén, el `apply` se niega mientras el almacén no tenga `obs_store_encrypted: true` (SPEC 4.8): queda para la 3b.
-    - Una configuración nueva de `vmagent` lo reinicia: su hash va en un comentario de su unidad.
+  - **Los agentes, en contenedores (rol `obs_agent`, cambiado el 2026-11-29 a petición del operador):** la primera versión instalaba `node_exporter` y `systemd-journal-upload` como paquetes de Ubuntu. Falló en la VM DEV, que es Fedora 44 (R64), y no valía para el portátil Fedora Atomic sin capas, que el operador no quiere. Lo que se suele hacer en sistemas inmutables, y lo que recomienda Fedora CoreOS, es ejecutar los servicios como contenedores Quadlet. Así la instalación es la misma en cualquier Linux con systemd y Podman.
+    - **`node_exporter`** (`<entorno>-obs-node`): imagen oficial, con la red, los procesos y `/` del host en solo lectura (`--path.rootfs=/host`), como documenta su proyecto.
+    - **`vmagent`** (`<entorno>-obs-agent`): sin cambios. Lee también las métricas de Fluent Bit.
+    - **Fluent Bit** (`<entorno>-obs-journal`): sustituye a `systemd-journal-upload`.
+      - **Qué hace:** lee `/var/log/journal` en solo lectura, guarda su cursor y un búfer en disco (1 GB como máximo) y envía a `/insert/jsonline` de VictoriaLogs, agrupando por `_HOSTNAME`, `_SYSTEMD_UNIT` y `_SYSTEMD_USER_UNIT`. Entre intentos fallidos espera cada vez más, hasta `obs_agent_upload_retry` (60 s).
+      - **Por qué Fluent Bit:** es el estándar para leer el journal desde un contenedor, y VictoriaLogs lo documenta como cliente.
+      - **Descartados:** `systemd-journal-upload`, que es un paquete del host y en Atomic obliga a capas; una imagen propia con él, que habría que construir y mantener; y `vlagent`, que no lee el journal.
+      - **Lo que se acepta:** lee el journal con su propia versión de systemd. Una imagen vieja ya tuvo problemas con journals más nuevos. Se controla con la imagen reciente, `image-updates` y las pruebas en Ubuntu (CI) y en Fedora (DEV). Si falla, no se pierde nada: el journal local sigue ahí.
+    - **Excepciones a la política de los contenedores, todas solo de lectura, sin capacidades y sin secretos:**
+      - **Red del host** en los tres: el almacén puede estar en `127.0.0.1` de la misma máquina, y los exporters escuchan ahí.
+      - **Procesos del host y `/` del host** en `node_exporter`: lo que mide es la máquina.
+      - **Sin etiqueta de SELinux** en `node_exporter` y Fluent Bit: SELinux les ocultaría los ficheros del host y el journal. Nunca se reetiqueta nada del host.
+      - La política (`scripts/quadlet_policy.py`) exige ahora una excepción escrita también para `--pid=host`, para montar `/` y para `SecurityLabelDisable`. La que ya tenía la copia de los backups cita R44.
+    - **Del host, solo dos cosas:**
+      - **Lectura del journal para `svc_runner`:** una ACL en `/etc/tmpfiles.d/infra-podman-journal.conf`, como la que systemd da a `adm` y `wheel`. Los ficheros nuevos del journal la heredan y systemd la repone en cada arranque. Se descartó meter a `svc_runner` en el grupo `systemd-journal`: el cambio de grupo no llega a sus contenedores hasta reiniciar su sesión de systemd, que para todas sus aplicaciones.
+      - **La GPU,** solo donde hay `nvidia-smi` (`obs_agent_gpu: auto`, por defecto). Un temporizador ejecuta `nvidia-smi` cada 30 s en métricas `obs_gpu_*`, y omite lo que da `[N/A]`. Corre como root, porque los dispositivos de la GPU y la carpeta `/var/lib/infra-podman/textfile` son de root; systemd solo le deja escribir ahí. Con `true`, el `apply` se para si no hay `nvidia-smi`.
+    - **Si otro programa ocupa el puerto de `node_exporter`** (el viejo de Docker), el `apply` se para antes de cambiar nada. Los distingue por su cgroup.
+    - **En una máquina que no es la del almacén,** el `apply` se niega mientras el almacén no tenga `obs_store_encrypted: true` (SPEC 4.8). Queda para la 3b.
+    - **Una configuración nueva de `vmagent` o de Fluent Bit reinicia su contenedor:** su hash va en un comentario de la unidad.
+    - **Nada que deshacer de la primera versión:** no llegó a instalarse en ninguna máquina (en DEV se paró en su comprobación). El parámetro `-journald.streamFields` del almacén se queda; no estorba.
   - **Sin autenticación propia en las dos bases:** las alcanzan las máquinas de tu red de Tailscale, y desde ellas se puede leer y, en VictoriaMetrics, también borrar datos (su API de borrado). Se acepta, porque esa red es solo tuya. Si un día entra otra persona o un agente con más permisos, se protege con las claves que ofrecen (`-deleteAuthKey` y otras).
 - **Aprobada por:** el operador, el 2026-11-24 (datos en el servidor con disco USB, LUKS con TPM y clave de recuperación, retención, VictoriaMetrics y VictoriaLogs sin Postgres; al hacer merge de este PR, el resto).
 - **SPEC:** 2 (servidor principal), 4.8, 6 (fase 3), 7.1, 7.2 y 9. Cómo funciona: [`OBSERVABILITY.md`](OBSERVABILITY.md).
@@ -656,3 +669,13 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - **Prod:** los importadores, de 18115/18116 a 18120/18121. Cada cliente OAuth de Firefly cambia su dirección de vuelta.
 - **Aprobada por:** el operador, el 2026-11-26.
 - **SPEC:** 4.4 (exposición y plan de puertos); [`NAMING.md`](NAMING.md), apartado 10.
+
+## 2026-11-29
+
+### R64. La VM DEV es Fedora 44 (sustituye a R1)
+
+- **Decisión:** la VM DEV es Fedora 44 x86_64, no Atomic, con Podman 5 instalado con `dnf`. Es lo que tiene la máquina; R1 decía Ubuntu Server 24.04 con Podman 4.9, y no era así.
+- **Motivo:** el operador lo confirmó el 2026-11-29: «Ubuntu con Podman 4.9 es solo mi servidor». Se descubrió porque el agente de la observabilidad, que entonces solo aceptaba Ubuntu, se paró en `vmiadev` (R62).
+- **Lo que cambia:** DEV ya no prueba la versión de Podman del servidor principal. Lo que solo falla en Podman 4.9 lo detecta el CI: los jobs de `lifecycle` corren en Ubuntu 24.04 con Podman 4.9, y `tests/quadlet` valida con el generador de 4.9. DEV prueba lo demás, y además Fedora con SELinux, como el portátil.
+- **Aprobada por:** el operador, el 2026-11-29.
+- **SPEC:** sección 2 (tabla de máquinas). [`SETUP.md`](SETUP.md), apartado 6.

@@ -168,8 +168,9 @@ case $step in
     ;;
   obs-agent)
     run healthy-obs-agent
-    count_is healthy-obs-agent 'active' 4
+    count_is healthy-obs-agent 'active' 3
     count_is healthy-obs-agent 'OK' 1
+    count_is healthy-obs-agent 'ok' 1
     ;;
   obs-store)
     run healthy-obs

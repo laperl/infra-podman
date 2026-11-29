@@ -88,10 +88,10 @@ Sigue [`SIGNING.md`](SIGNING.md).
 
 **En la VM no se clona el repo ni se instala Ansible.** Todo se ejecuta desde el portátil, que se conecta a la VM por SSH (R2 en `DECISIONS.md`). La VM solo necesita Podman y tu clave pública en `authorized_keys`.
 
-En la VM (Ubuntu Server 24.04 x86_64), con tu usuario:
+En la VM (Fedora 44 x86_64, R64), con tu usuario:
 
 ```bash
-sudo apt update && sudo apt install -y podman   # Podman 4.9, igual que el servidor principal
+sudo dnf install -y podman   # Podman 5. La 4.9 del servidor principal la prueba el CI
 podman --version
 ```
 

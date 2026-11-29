@@ -6,21 +6,26 @@
     that:
       - obs_agent_state in ['present', 'absent']
       - vmagent_image is match('^[^ ]+@sha256:[0-9a-f]{64}$')
+      - node_exporter_image is match('^[^ ]+@sha256:[0-9a-f]{64}$')
+      - fluentbit_image is match('^[^ ]+@sha256:[0-9a-f]{64}$')
       - obs_agent_store is string and obs_agent_store is match('^[A-Za-z0-9.:-]+$')
       - obs_agent_machine is match('^[A-Za-z0-9._-]+$')
       - obs_agent_scrape_interval is match('^[0-9]+[smh]$')
       - obs_agent_gpu_interval is match('^[0-9]+[smh]$')
-      - obs_agent_upload_retry is match('^[0-9]+[smh]$')
+      - obs_agent_upload_retry | string is match('^[0-9]+$')
       - obs_agent_queue_max is match('^[0-9]+[KMG]B$')
-      - obs_agent_gpu is boolean
+      - obs_agent_journal_buffer_max is match('^[0-9]+[KMG]$')
+      - obs_agent_gpu in [true, false, 'auto']
       - obs_agent_extra_targets is sequence and obs_agent_extra_targets is not string
       - obs_agent_extra_targets | rejectattr('job', 'defined') | list | length == 0
       - obs_agent_extra_targets | map(attribute='target') | map('string')
         | select('match', '^127\.0\.0\.1:[0-9]{1,5}$') | list | length == obs_agent_extra_targets | length
     fail_msg: >-
-      vmagent_image pinned by digest (D6); obs_agent_store the name or address of the store
-      (required on every machine but the store's own); obs_agent_machine letters, digits, ._-;
-      intervals like 30s; obs_agent_queue_max like 1GB; obs_agent_gpu true or false;
+      vmagent_image, node_exporter_image and fluentbit_image pinned by digest (D6);
+      obs_agent_store the name or address of the store (required on every machine but the
+      store's own); obs_agent_machine letters, digits, ._-; intervals like 30s;
+      obs_agent_upload_retry seconds; obs_agent_queue_max like 1GB and
+      obs_agent_journal_buffer_max like 1G; obs_agent_gpu auto, true or false;
       obs_agent_extra_targets a list of {job, target: "127.0.0.1:<port>", path}
       (roles/obs_agent/defaults/main.yml).
     quiet: true
@@ -40,13 +45,23 @@
     quiet: true
   when: obs_agent_state == 'present'
 
-- name: Only Ubuntu for now
+# The agents are containers: only systemd and Podman are needed, and the journal kept on
+# disk, which they read.
+- name: See whether the journal is kept on disk
+  ansible.builtin.stat:
+    path: /var/log/journal
+  register: obs_agent_journal_on_disk
+
+- name: Require the journal on disk
   ansible.builtin.assert:
-    that: ansible_facts['distribution'] == 'Ubuntu'
+    that: obs_agent_journal_on_disk.stat.isdir | default(false)
     fail_msg: >-
-      The agents install Ubuntu packages; Fedora Atomic (the laptop) comes in phase 3b
-      (SPEC 7.1). Nothing was changed.
+      {{ inventory_hostname }} ({{ ansible_facts['distribution'] | default('?') }}
+      {{ ansible_facts['distribution_version'] | default('') }}) keeps the journal only in
+      memory: there is no /var/log/journal. Create it (sudo mkdir /var/log/journal; sudo
+      systemctl restart systemd-journald) and apply again. Nothing was changed.
     quiet: true
+  when: obs_agent_state == 'present'
 
 - name: Read the service user
   ansible.builtin.include_role:

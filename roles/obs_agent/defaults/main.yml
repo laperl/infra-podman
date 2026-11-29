@@ -1,8 +1,11 @@
 ---
-# The observability agents of one machine (SPEC 4.8, R62, docs/OBSERVABILITY.md): node_exporter
-# for the system, the GPU through nvidia-smi, vmagent that reads and sends the metrics, and
-# systemd-journal-upload that sends the journal. Everything goes to the store; the store never
-# connects to the machine. Ubuntu for now; Fedora Atomic (the laptop) comes in phase 3b.
+# The observability agents of one machine (SPEC 4.8, R62, docs/OBSERVABILITY.md). Three Quadlet
+# containers of the service user, the same on every Linux with systemd and Podman:
+#   <env>-obs-node     node_exporter: the metrics of the machine
+#   <env>-obs-agent    vmagent: reads them and sends them to the store, queueing on disk
+#   <env>-obs-journal  Fluent Bit: reads the journal and sends it to the store, buffering on disk
+# On the host, only what a container cannot do: read access to the journal for the service
+# user (a tmpfiles.d ACL) and, with an NVIDIA GPU, a timer that runs nvidia-smi.
 
 obs_agent_state: present
 
@@ -16,31 +19,39 @@ obs_agent_logs_port: "{{ infra_port_base | int + infra_port_blocks.obs + 1 }}"
 # The name of this machine in the metrics (label machine). The logs carry its host name.
 obs_agent_machine: "{{ inventory_hostname }}"
 
-# How often vmagent reads the metrics, and the most the queue may keep on disk while the store
-# is unreachable (vmagent syntax: 500MB, 1GB). When full, the oldest data is dropped.
+# How often vmagent reads the metrics, and the most each queue may keep on disk while the
+# store is unreachable. When full, the oldest data is dropped.
 obs_agent_scrape_interval: 30s
-obs_agent_queue_max: 1GB
+obs_agent_queue_max: 1GB          # vmagent syntax: 500MB, 1GB
+obs_agent_journal_buffer_max: 1G  # Fluent Bit syntax: 500M, 1G
 
 # Metrics that an application publishes itself (docs/OBSERVABILITY.md, section 4), on a port
 # it publishes on 127.0.0.1. Each: {job: <name>, target: "127.0.0.1:<port>", path: /metrics}.
 obs_agent_extra_targets: []
 
-# NVIDIA GPU, through nvidia-smi and the textfile collector of node_exporter.
-obs_agent_gpu: false
+# NVIDIA GPU, through nvidia-smi of the host and the textfile collector of node_exporter.
+# auto: only where obs_agent_nvidia_smi exists. true: required (the apply stops without it).
+obs_agent_gpu: auto
 obs_agent_nvidia_smi: /usr/bin/nvidia-smi
 obs_agent_gpu_interval: 30s
 
-# Where node_exporter and vmagent listen, only on 127.0.0.1.
+# Where each agent listens, only on 127.0.0.1. Well-known ports, outside the port plan (R63):
+# node_exporter 9100, vmagent 8429, Fluent Bit 2020 (its health page).
 obs_agent_node_exporter_port: 9100
 obs_agent_vmagent_port: 8429
+obs_agent_journal_port: 2020
 
-# systemd-journal-upload stops when the store is unreachable: systemd starts it again after
-# this pause, as many times as needed. The journal keeps the logs meanwhile.
-obs_agent_upload_retry: 60s
+# The longest pause, in seconds, between two attempts to send the logs while the store is
+# unreachable. vmagent does the same on its own for the metrics.
+obs_agent_upload_retry: 60
 
-# Resource limits of vmagent (R46).
+# Resource limits of each container (R46).
+obs_agent_node_memory: 128m
+obs_agent_node_cpus: "1"
 obs_agent_memory: 256m
 obs_agent_cpus: "1"
+obs_agent_journal_memory: 256m
+obs_agent_journal_cpus: "1"
 obs_agent_pids_limit: 200
 
 # Home of the service user. Overwritten by the role with the real one (getent); this value
@@ -48,17 +59,26 @@ obs_agent_pids_limit: 200
 obs_agent_home: /home/svc_runner
 
 # Names (SPEC 4.12, docs/NAMING.md: short name obs). Derived; do not override.
+obs_agent_node_name: "{{ infra_env }}-obs-node"
 obs_agent_name: "{{ infra_env }}-obs-agent"
+obs_agent_journal_name: "{{ infra_env }}-obs-journal"
 obs_agent_queue_dir: "{{ obs_agent_home }}/.local/share/infra-podman/{{ obs_agent_name }}"
-obs_agent_config_dir: "{{ obs_agent_home }}/.config/infra-podman/{{ obs_agent_name }}"
-obs_agent_textfile_dir: /var/lib/prometheus/node-exporter
+obs_agent_journal_dir: "{{ obs_agent_home }}/.local/share/infra-podman/{{ obs_agent_journal_name }}"
+obs_agent_config_dir: "{{ obs_agent_home }}/.config/infra-podman/{{ infra_env }}-obs"
+obs_agent_textfile_dir: /var/lib/infra-podman/textfile
+obs_agent_journal_acl: /etc/tmpfiles.d/infra-podman-journal.conf
 obs_agent_gpu_unit: infra-podman-obs-gpu
 obs_agent_gpu_script: /usr/local/libexec/infra-podman/obs-gpu-metrics
 
-# Hash of scrape.yml, written in the vmagent unit so that a new configuration restarts it.
-# Set by the role; this value only serves to render the templates in CI.
+# Hashes of the configuration files, written in the units so that a new configuration
+# restarts the container. Set by the role; these values only serve to render in CI.
 obs_agent_config_hash: rendered-in-ci
+obs_agent_journal_config_hash: rendered-in-ci
 
 obs_agent_quadlet_units:
+  - template: obs-node.container.j2
+    name: "{{ obs_agent_node_name }}.container"
   - template: obs-agent.container.j2
     name: "{{ obs_agent_name }}.container"
+  - template: obs-journal.container.j2
+    name: "{{ obs_agent_journal_name }}.container"

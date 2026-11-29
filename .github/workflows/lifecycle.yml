@@ -1520,7 +1520,9 @@ jobs:
           fi
           kill "$taker"
           grep -q 'is taken by another program' refusal.log || { cat refusal.log; echo "::error::unexpected refusal"; exit 1; }
-          if dpkg -s prometheus-node-exporter > /dev/null 2>&1; then echo "::error::the refusal installed packages"; exit 1; fi
+          if $AS test -e "$($AS sh -c 'echo $HOME')/.config/containers/systemd/dev-obs-node.container"; then
+            echo "::error::the refusal installed an agent"; exit 1
+          fi
 
       - name: Plan, apply, apply again (zero changes), plan again (zero changes)
         run: |
@@ -1531,7 +1533,7 @@ jobs:
           tests/lifecycle/playbook.sh -i "$INV" playbooks/obs-agent.yml --check 2>&1 | tee plan.log | tee -a all.log
           grep -Eq 'changed=0 +unreachable=0 +failed=0' plan.log || { echo "::error::the plan after apply shows changes"; exit 1; }
 
-      - name: The four agents on, only on 127.0.0.1, GPU read
+      - name: The three agents and the GPU timer on, only on 127.0.0.1, journal readable
         run: $CHECK running
 
       - name: Metrics and logs of the machine reach the store
@@ -1553,13 +1555,13 @@ jobs:
         if: failure()
         run: |
           tests/lifecycle/diagnose.sh
-          for u in prometheus-node-exporter systemd-journal-upload infra-podman-obs-gpu; do
-            out=$(sudo journalctl -u $u.service --no-pager -o cat | tail -30 | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+          out=$(sudo journalctl -u infra-podman-obs-gpu.service --no-pager -o cat | tail -30 | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+          echo "::warning title=infra-podman-obs-gpu journal::${out:-<empty>}"
+          for u in dev-obs-node dev-obs-agent dev-obs-journal; do
+            out=$(sudo journalctl _SYSTEMD_USER_UNIT=$u.service --no-pager -o cat | tail -40 \
+              | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
             echo "::warning title=$u journal::${out:-<empty>}"
           done
-          out=$(sudo journalctl _SYSTEMD_USER_UNIT=dev-obs-agent.service --no-pager -o cat | tail -40 \
-            | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
-          echo "::warning title=dev-obs-agent journal::${out:-<empty>}"
 
   # The one result to require, if main is ever protected: it fails when a job that had to
   # run failed or was cancelled; jobs skipped because the change does not touch them pass.

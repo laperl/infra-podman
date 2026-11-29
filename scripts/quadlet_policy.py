@@ -66,7 +66,8 @@ REQUIRED_PODMAN_ARGS = ("--memory", "--cpus")
 # with a decision approved by the operator, written in the unit as a comment:
 #   # policy-exception: <rule> (R<number>)
 # <rule> is one of the names below and R<number> must exist in docs/DECISIONS.md.
-HARDENING_RULES = ("no-new-privileges", "drop-capability", "host-network")
+HARDENING_RULES = ("no-new-privileges", "drop-capability", "host-network",
+                   "host-pid", "host-root", "label-disable")
 EXCEPTION_RE = re.compile(r"^[#;]\s*policy-exception:\s*(\S+)\s+\(R(\d+)\)\s*$")
 DECISIONS = Path(__file__).resolve().parent.parent / "docs" / "DECISIONS.md"
 
@@ -176,6 +177,28 @@ def check_hardening(path: Path, values: dict[str, list[str]], allowed: set[str])
             any(v.lower() == "host" or v.lower().startswith("host:") for v in values.get("Network", [])):
         errors.append(f"{path}: Network=host is forbidden: use a .network unit, Network=none, "
                       + hint.format(rule="host-network"))
+    args: list[str] = []
+    for value in values.get("PodmanArgs", []):
+        try:
+            args += shlex.split(value)
+        except ValueError:
+            pass  # reported by check_exposure_and_limits
+    flags = {a for a in args} | {f"{a}={b}" for a, b in zip(args, args[1:])}
+    # Seeing every process of the machine (R62).
+    if "host-pid" not in allowed and (
+            "--pid=host" in flags or [v.lower() for v in values.get("Pid", [])] == ["host"]):
+        errors.append(f"{path}: sharing the processes of the host (--pid=host) is forbidden, "
+                      + hint.format(rule="host-pid"))
+    # The whole file system of the machine, even read-only (R62).
+    if "host-root" not in allowed and any(v.split(":", 1)[0] == "/" for v in values.get("Volume", [])):
+        errors.append(f"{path}: mounting / of the host is forbidden, "
+                      + hint.format(rule="host-root"))
+    # Without SELinux separation (R62).
+    if "label-disable" not in allowed and (
+            [v.lower() for v in values.get("SecurityLabelDisable", [])] == ["true"]
+            or "--security-opt=label=disable" in flags):
+        errors.append(f"{path}: turning off the SELinux label is forbidden, "
+                      + hint.format(rule="label-disable"))
     return errors
 
 

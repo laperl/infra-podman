@@ -1,0 +1,37 @@
+# {{ ansible_managed | default('Managed by infra-podman') }}
+# What Fluent Bit reads and where it sends it (roles/obs_agent, R62).
+service:
+  flush: 5
+  log_level: warn
+  # Its health page, only on 127.0.0.1: the role and the checks ask it.
+  http_server: on
+  http_listen: 127.0.0.1
+  http_port: {{ obs_agent_journal_port }}
+  health_check: on
+  # What the store could not take yet waits here, on disk.
+  storage.path: /state/buffer
+  storage.sync: normal
+  storage.backlog.mem_limit: 16M
+  # Between two failed attempts it waits longer each time, up to obs_agent_upload_retry.
+  scheduler.base: 5
+  scheduler.cap: {{ obs_agent_upload_retry }}
+
+pipeline:
+  inputs:
+    - name: systemd
+      path: /var/log/journal
+      # The cursor: where it was, so that a restart goes on from there.
+      db: /state/cursor.db
+      storage.type: filesystem
+  outputs:
+    - name: http
+      match: "*"
+      host: {{ obs_agent_store }}
+      port: {{ obs_agent_logs_port }}
+      # Grouped by machine and unit; each container of the service user apart.
+      uri: /insert/jsonline?_stream_fields=_HOSTNAME,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT&_msg_field=MESSAGE&_time_field=date
+      format: json_lines
+      json_date_key: date
+      json_date_format: iso8601
+      retry_limit: no_limits
+      storage.total_limit_size: {{ obs_agent_journal_buffer_max }}

@@ -1,7 +1,8 @@
 ---
 # Phase 3a: the observability agents (SPEC 4.8, R62, docs/OBSERVABILITY.md) on every machine in
-# obs_agent_hosts: node_exporter, the GPU, vmagent and systemd-journal-upload. Needs the base
-# playbook, and the store (obs-store) installed first. Asks for sudo (packages, system units).
+# obs_agent_hosts: node_exporter, vmagent and Fluent Bit as Quadlet containers, and the GPU
+# where there is one. Any Linux with systemd and Podman. Needs the base playbook, and the
+# store (obs-store) installed first. Asks for sudo: the journal access and the GPU timer.
 #   ./deploy.sh plan obs-agent --limit servidor
 - name: Observability agents
   hosts: obs_agent_hosts

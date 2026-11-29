@@ -1,0 +1,6 @@
+# {{ ansible_managed | default('Managed by infra-podman') }}
+# Read access to the journal for {{ service_user }}, whose container {{ obs_agent_journal_name }}
+# sends it to the store (roles/obs_agent, R62). The way systemd gives it to adm and wheel
+# (/usr/lib/tmpfiles.d/systemd.conf): the folders get it, and what journald creates in them
+# inherits it (d:). A+ also covers what is already there.
+A+ /var/log/journal - - - - d:user:{{ service_user }}:r-x,user:{{ service_user }}:r-x

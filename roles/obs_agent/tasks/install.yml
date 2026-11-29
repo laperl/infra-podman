@@ -1,8 +1,6 @@
 ---
-# 1. node_exporter, the Ubuntu package, only on 127.0.0.1.
-
-# Another node_exporter (for example in Docker) would hold the port: the new one would not
-# start. Said clearly, before installing anything.
+# 1. The node_exporter port: free, or already ours. The old node_exporter in Docker of the
+# main server also listens there, with the same program name: told apart by its cgroup.
 - name: See who listens on the node_exporter port
   ansible.builtin.command:
     argv: [ss, --listening, --tcp, --numeric, --processes, --no-header, "sport = :{{ obs_agent_node_exporter_port }}"]
@@ -11,54 +9,74 @@
   check_mode: false
   become: true
 
+- name: Read the cgroup of that program
+  ansible.builtin.slurp:
+    src: "/proc/{{ obs_agent_port_owner.stdout | regex_search('pid=([0-9]+)', '\\1') | first }}/cgroup"
+  register: obs_agent_port_cgroup
+  become: true
+  when: obs_agent_port_owner.stdout is search('pid=[0-9]+')
+
 - name: Require the port free, or ours
   ansible.builtin.assert:
     that: >-
       obs_agent_port_owner.stdout | trim == ''
-      or 'prometheus-node' in obs_agent_port_owner.stdout
+      or (obs_agent_port_cgroup.content is defined
+          and (obs_agent_port_cgroup.content | b64decode) is search(obs_agent_node_name ~ '\.service'))
     fail_msg: >-
-      Port {{ obs_agent_node_exporter_port }} is taken by another program: {{ obs_agent_port_owner.stdout | trim }}.
-      Usually the old node_exporter in Docker: stop it first (docs/OBSERVABILITY.md, section 8).
-      Nothing was changed.
+      Port {{ obs_agent_node_exporter_port }} is taken by another program:
+      {{ obs_agent_port_owner.stdout | trim }}. Usually the old node_exporter in Docker: stop it
+      first (docs/OBSERVABILITY.md, section 9). Nothing was changed.
     quiet: true
 
-# Before the package: dpkg keeps an existing configuration file (force-confold, the default
-# of the apt module), so it never starts listening on every interface.
-- name: Configure node_exporter
+# 2. Read access to the journal for the service user, the one thing the journal container
+# needs from the host. An ACL, as systemd gives it to the groups adm and wheel
+# (tmpfiles.d): new journal files inherit it; systemd puts it back at every boot.
+- name: Let the service user read the journal
   ansible.builtin.template:
-    src: prometheus-node-exporter.default.j2
-    dest: /etc/default/prometheus-node-exporter
+    src: journal-acl.conf.j2
+    dest: "{{ obs_agent_journal_acl }}"
     owner: root
     group: root
     mode: "0644"
+  register: obs_agent_acl
   become: true
-  notify: Restart node_exporter (obs_agent)
 
-# Without its recommended collectors: they add timers this role does not need.
-- name: Install node_exporter and systemd-journal-upload
-  ansible.builtin.apt:
-    name: [prometheus-node-exporter, systemd-journal-remote]
-    install_recommends: false
-    update_cache: true
-    cache_valid_time: 3600
+- name: Apply that access now
+  ansible.builtin.command:
+    argv: [systemd-tmpfiles, --create, "{{ obs_agent_journal_acl }}"]
+  changed_when: true
   become: true
-  register: obs_agent_packages
+  when: obs_agent_acl is changed and not ansible_check_mode
 
-# In a plan on a machine without the packages, their services do not exist yet: what would
-# be started is said by the install above.
-- name: Note whether the services exist yet
+# 3. The GPU: where nvidia-smi exists (obs_agent_gpu auto), or where it is required (true).
+- name: Look for nvidia-smi
+  ansible.builtin.stat:
+    path: "{{ obs_agent_nvidia_smi }}"
+  register: obs_agent_smi
+
+- name: Decide whether this machine reads a GPU
   ansible.builtin.set_fact:
-    obs_agent_services_exist: "{{ not (ansible_check_mode and obs_agent_packages is changed) }}"
+    obs_agent_gpu_on: "{{ obs_agent_gpu is sameas true or (obs_agent_gpu == 'auto' and obs_agent_smi.stat.exists) }}"
 
-- name: Keep node_exporter on
-  ansible.builtin.systemd_service:
-    name: prometheus-node-exporter.service
-    enabled: true
-    state: started
+- name: Require nvidia-smi when the GPU is asked for
+  ansible.builtin.assert:
+    that: obs_agent_smi.stat.exists
+    fail_msg: >-
+      obs_agent_gpu is true, but there is no {{ obs_agent_nvidia_smi }} on {{ inventory_hostname }}.
+      Install the NVIDIA driver, or leave obs_agent_gpu as auto. Nothing was changed.
+    quiet: true
+  when: obs_agent_gpu is sameas true
+
+# The folder node_exporter reads files from, also without a GPU (its mount must exist).
+- name: Create the textfile folder
+  ansible.builtin.file:
+    path: "{{ obs_agent_textfile_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
   become: true
-  when: obs_agent_services_exist
 
-# 2. The GPU, through the textfile collector.
 - name: Create the folder of the GPU script
   ansible.builtin.file:
     path: "{{ obs_agent_gpu_script | dirname }}"
@@ -67,7 +85,7 @@
     group: root
     mode: "0755"
   become: true
-  when: obs_agent_gpu
+  when: obs_agent_gpu_on
 
 - name: Install the GPU script
   ansible.builtin.copy:
@@ -77,7 +95,7 @@
     group: root
     mode: "0755"
   become: true
-  when: obs_agent_gpu
+  when: obs_agent_gpu_on
 
 - name: Install the GPU units
   ansible.builtin.template:
@@ -89,7 +107,7 @@
   loop: [service, timer]
   become: true
   register: obs_agent_gpu_units
-  when: obs_agent_gpu
+  when: obs_agent_gpu_on
 
 - name: Keep the GPU timer on
   ansible.builtin.systemd_service:
@@ -98,45 +116,10 @@
     state: started
     daemon_reload: "{{ obs_agent_gpu_units is changed }}"
   become: true
-  when: obs_agent_gpu and not ansible_check_mode
+  when: obs_agent_gpu_on and not ansible_check_mode
 
-# 3. systemd-journal-upload, to the store.
-- name: Create the configuration folders of systemd-journal-upload
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-  loop:
-    - /etc/systemd/journal-upload.conf.d
-    - /etc/systemd/system/systemd-journal-upload.service.d
-  become: true
-
-- name: Point systemd-journal-upload to the store, and start it again when it stops
-  ansible.builtin.template:
-    src: "{{ item.src }}"
-    dest: "{{ item.dest }}"
-    owner: root
-    group: root
-    mode: "0644"
-  loop:
-    - {src: journal-upload.conf.j2, dest: /etc/systemd/journal-upload.conf.d/infra-podman.conf}
-    - {src: journal-upload.service.conf.j2, dest: /etc/systemd/system/systemd-journal-upload.service.d/infra-podman.conf}
-  become: true
-  notify: Restart systemd-journal-upload (obs_agent)
-
-- name: Keep systemd-journal-upload on
-  ansible.builtin.systemd_service:
-    name: systemd-journal-upload.service
-    enabled: true
-    state: started
-    daemon_reload: true
-  become: true
-  when: obs_agent_services_exist
-
-# 4. vmagent, as a container of the service user.
-- name: Create the folders of vmagent
+# 4. The three containers of the service user, with their files.
+- name: Create the folders of the agents
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
@@ -146,33 +129,33 @@
   loop:
     - "{{ obs_agent_config_dir }}"
     - "{{ obs_agent_queue_dir }}"
+    - "{{ obs_agent_journal_dir }}"
   become: true
 
-- name: Write what vmagent reads
+- name: Write the configuration of vmagent and Fluent Bit
   ansible.builtin.template:
-    src: scrape.yml.j2
-    dest: "{{ obs_agent_config_dir }}/scrape.yml"
+    src: "{{ item }}.j2"
+    dest: "{{ obs_agent_config_dir }}/{{ item }}"
     owner: "{{ service_user }}"
     group: "{{ service_user }}"
     mode: "0600"
+  loop: [scrape.yml, fluent-bit.yaml]
   become: true
 
-- name: Hash what vmagent reads, for its unit
+- name: Hash both configurations, for their units
   ansible.builtin.set_fact:
     obs_agent_config_hash: "{{ lookup('ansible.builtin.template', 'scrape.yml.j2') | hash('sha256') }}"
+    obs_agent_journal_config_hash: "{{ lookup('ansible.builtin.template', 'fluent-bit.yaml.j2') | hash('sha256') }}"
 
-- name: Deploy vmagent with quadlet_deploy
+- name: Deploy the agents with quadlet_deploy
   ansible.builtin.include_role:
     name: quadlet_deploy
   vars:
     quadlet_deploy_units: "{{ obs_agent_quadlet_units }}"
-    quadlet_deploy_images: ["{{ vmagent_image }}"]
+    quadlet_deploy_images: ["{{ node_exporter_image }}", "{{ vmagent_image }}", "{{ fluentbit_image }}"]
     quadlet_deploy_state: present
 
-- name: Run the handlers of the agents
-  ansible.builtin.meta: flush_handlers
-
-- name: Wait until node_exporter and vmagent answer
+- name: Wait until the three agents answer
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ item }}"
     return_content: true
@@ -183,4 +166,5 @@
   loop:
     - "{{ obs_agent_node_exporter_port }}/metrics"
     - "{{ obs_agent_vmagent_port }}/health"
+    - "{{ obs_agent_journal_port }}/api/v1/health"
   when: not ansible_check_mode

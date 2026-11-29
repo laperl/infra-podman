@@ -50,3 +50,7 @@ victorialogs_image: "docker.io/victoriametrics/victoria-logs@sha256:ee4e820cac37
 # The agent of every machine (phase 3a, R62): same version as VictoriaMetrics, computed and
 # checked (linux/arm64) by the operator on 2026-11-24.
 vmagent_image: "docker.io/victoriametrics/vmagent@sha256:cd0b125ac86821cbd6a020fc048908b2fc138d2ac121485c621a40ee63c93070"  # track: v1.157.0
+# The other two agents of every machine (phase 3a, R62), digests of the index computed by the
+# operator on 2026-11-29, linux/amd64 and linux/arm64 checked the same day.
+node_exporter_image: "quay.io/prometheus/node-exporter@sha256:011e2d12c5bff759b90804bda642664775d7b4b127bf5148539bb82d3f590bb7"  # track: v1.13.1
+fluentbit_image: "cr.fluentbit.io/fluent/fluent-bit@sha256:8db4e4fc1009fd6dabac7e6a3366ad006ca0c3a140ea938db79044d52964943d"  # track: 5.2.1

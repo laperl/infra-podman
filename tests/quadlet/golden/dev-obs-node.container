@@ -1,0 +1,43 @@
+# Ansible managed
+# Observability agent, the metrics of this machine (SPEC 4.8, R62): node_exporter, in the way
+# its project documents for a container, seeing the host through /host. Listens only on
+# 127.0.0.1, where vmagent reads it. The values of the GPU arrive as files in /textfile.
+[Unit]
+Description=Observability agent, node_exporter (dev)
+
+[Container]
+ContainerName=dev-obs-node
+Image=quay.io/prometheus/node-exporter@sha256:011e2d12c5bff759b90804bda642664775d7b4b127bf5148539bb82d3f590bb7
+Label=infra.env=dev
+Label=infra.app=obs
+Label=infra.component=node
+Label=infra.managed-by=infra-podman
+LogDriver=journald
+
+# It measures the machine, not itself: the network and processes of the host, and its file
+# system read-only. Approved exceptions; no capabilities, no secrets, nothing written (R62).
+# policy-exception: host-network (R62)
+# policy-exception: host-pid (R62)
+# policy-exception: host-root (R62)
+# policy-exception: label-disable (R62)
+Network=host
+Volume=/:/host:ro,rslave
+Volume=/var/lib/infra-podman/textfile:/textfile:ro
+# SELinux would hide the files of the host from it.
+SecurityLabelDisable=true
+# The arguments of /bin/node_exporter, the image's entrypoint.
+Exec=--path.rootfs=/host --web.listen-address=127.0.0.1:9100 --collector.textfile.directory=/textfile
+
+# Resource limits (R46): the only place they are written.
+PodmanArgs=--memory=128m --cpus=1 --pid=host
+PidsLimit=200
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

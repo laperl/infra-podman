@@ -1,0 +1,8 @@
+[Container]
+ContainerName={{ infra_env }}-demo
+Image={{ demo_image }}
+PidsLimit=200
+NoNewPrivileges=true
+DropCapability=all
+PodmanArgs=--memory=512m --cpus=1
+Volume=/:/host:ro

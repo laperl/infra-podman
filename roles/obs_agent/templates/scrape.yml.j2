@@ -9,6 +9,11 @@ scrape_configs:
   - job_name: vmagent
     static_configs:
       - targets: ["127.0.0.1:{{ obs_agent_vmagent_port }}"]
+  # Fluent Bit: what it read, sent and keeps waiting.
+  - job_name: journal
+    metrics_path: /api/v2/metrics/prometheus
+    static_configs:
+      - targets: ["127.0.0.1:{{ obs_agent_journal_port }}"]
 {% if inventory_hostname in groups.get('obs_store_hosts', []) %}
   # The store, on this same machine.
   - job_name: victoriametrics

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # What the operator would check by hand on the observability agents (SPEC 4.8, R62), on the
 # runner, which is also the machine of the store. Usage: check-obs_agent.sh <step>
-#   running   node_exporter, vmagent, the GPU timer and systemd-journal-upload on, the first two
-#             only on 127.0.0.1
+#   running   the three agent containers and the GPU timer on, each agent only on 127.0.0.1,
+#             the journal readable by svc_runner and nothing else of the host changed
 #   arrived   the metrics of the machine and of the GPU, and its logs (system and containers),
 #             are in the store
 #   offline   with the store stopped for a minute, what happened meanwhile arrives afterwards,
@@ -11,6 +11,8 @@ set -Eeuo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 as=$here/as-svc.sh
 agent=dev-obs-agent
+node=dev-obs-node
+journal=dev-obs-journal
 vm=http://127.0.0.1:17010
 vl=http://127.0.0.1:17011
 exec 3>&1
@@ -36,23 +38,32 @@ logs() { [[ -n $(curl -fsS "$vl/select/logsql/query" --data-urlencode "query=$1"
 
 case ${1:?step} in
   running)
-    for u in prometheus-node-exporter.service systemd-journal-upload.service infra-podman-obs-gpu.timer; do
-      [[ $(systemctl is-active "$u") == active ]] || fail "$u is not active"
+    [[ $(systemctl is-active infra-podman-obs-gpu.timer) == active ]] || fail "the GPU timer is not active"
+    for c in $node $agent $journal; do
+      [[ $("$as" systemctl --user is-active "$c.service") == active ]] || fail "$c is not active"
+      [[ $("$as" podman inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$c") == true ]] || fail "$c: root file system not read-only"
     done
-    [[ $("$as" systemctl --user is-active "$agent.service") == active ]] || fail "$agent is not active"
-    listening=$(ss -ltnH '( sport = :9100 or sport = :8429 )' | awk '{print $4}' | sort -u | tr '\n' ' ')
-    [[ $listening == '127.0.0.1:8429 127.0.0.1:9100 ' ]] || fail "listening on: $listening"
+    listening=$(ss -ltnH '( sport = :9100 or sport = :8429 or sport = :2020 )' | awk '{print $4}' | sort -u | tr '\n' ' ')
+    [[ $listening == '127.0.0.1:2020 127.0.0.1:8429 127.0.0.1:9100 ' ]] || fail "listening on: $listening"
     curl -fsS http://127.0.0.1:9100/metrics | grep -q '^obs_gpu_temperature_celsius{gpu="0"} 36$' \
       || fail "node_exporter does not show the GPU"
-    echo "ok: the four agents on, node_exporter and vmagent only on 127.0.0.1, GPU read"
+    curl -fsS http://127.0.0.1:9100/metrics | grep -q '^node_filesystem_avail_bytes{.*mountpoint="/"' \
+      || fail "node_exporter does not see the file system of the host"
+    # Read access to the journal, and no packages: the agents need nothing installed on the host.
+    getfacl -p /var/log/journal 2>/dev/null | grep -q '^user:svc_runner:r-x' || fail "svc_runner cannot read the journal"
+    for p in prometheus-node-exporter systemd-journal-remote; do
+      if dpkg -s "$p" > /dev/null 2>&1; then fail "$p was installed on the host"; fi
+    done
+    echo "ok: three agents and the GPU timer on, only on 127.0.0.1, journal readable, no packages"
     ;;
   arrived)
     within 120 metric 'node_load1{machine="ci",job="node"}' || fail "no system metrics in the store"
     within 60 metric 'obs_gpu_temperature_celsius{machine="ci"} == 36' || fail "no GPU metrics in the store"
     within 60 metric 'up{machine="ci",job="victorialogs"} == 1' || fail "the store's own metrics are not read"
+    within 60 metric 'up{machine="ci",job="journal"} == 1' || fail "Fluent Bit's own metrics are not read"
     logger -t ci-obs-agent ci_obs_agent_line
     within 60 logs 'ci_obs_agent_line' || fail "a system log line did not arrive"
-    # The logs of the containers of svc_runner, each in its own stream (-journald.streamFields).
+    # The logs of the containers of svc_runner, each in its own stream (_stream_fields).
     within 60 logs "_SYSTEMD_USER_UNIT:\"$agent.service\"" || fail "the container logs did not arrive by their unit"
     echo "ok: system, GPU and store metrics, and system and container logs, in the store"
     ;;
@@ -72,7 +83,7 @@ case ${1:?step} in
     }
     enough() { local n; n=$(samples); [[ ${n:-0} -ge 4 ]]; }
     within 180 enough || fail "the metrics of the minute offline did not arrive: $(samples) samples"
-    [[ $(systemctl is-active systemd-journal-upload.service) == active ]] || fail "systemd-journal-upload did not come back"
+    [[ $("$as" systemctl --user is-active "$journal.service") == active ]] || fail "Fluent Bit did not stay up"
     echo "ok: a minute without store, then its logs and $(samples) metric samples arrived"
     ;;
   *) fail "unknown step $1" ;;
