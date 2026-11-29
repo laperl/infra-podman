@@ -18,19 +18,20 @@ Para entender de un vistazo qué se mide, cómo llega al almacén, dónde se gua
 flowchart LR
   subgraph M1["Portátil (no siempre conectado)"]
     direction TB
-    a1["Contenedores<br/>LogDriver=journald"] --> j1[("journald<br/>es la cola de logs")]
-    ne1["node_exporter<br/>sistema, 127.0.0.1"] --> va1
+    a1["Contenedores<br/>LogDriver=journald"] --> j1[("journald")]
+    ne1["node_exporter<br/>127.0.0.1:9100"] --> va1
     app1["métricas propias de una app<br/>(si las tiene), 127.0.0.1"] -.-> va1
     va1["vmagent"] --> q1[("cola en disco<br/>con tamaño máximo")]
-    j1 --> ju1["systemd-journal-upload<br/>recuerda el cursor"]
+    j1 --> ju1["Fluent Bit<br/>cursor + búfer en disco"]
   end
 
   subgraph M2["Servidor principal (hoy, también el almacén)"]
     direction TB
     a2["Contenedores y vLLM"] --> j2[("journald")]
-    ne2["node_exporter<br/>+ GPU con nvidia-smi"] --> va2
+    gpu["nvidia-smi<br/>(temporizador del host)"] -.-> ne2
+    ne2["node_exporter"] --> va2
     va2["vmagent"] --> q2[("cola en disco")]
-    j2 --> ju2["systemd-journal-upload"]
+    j2 --> ju2["Fluent Bit"]
     subgraph ST["Almacén"]
       ts["tailscale serve<br/>:18010 y :18011"]
       vm["prod-obs-metrics<br/>VictoriaMetrics, 1 año"]
@@ -61,15 +62,17 @@ El almacén no sabe cuántas máquinas hay: acepta lo que le llega. Cada máquin
 
 | Pieza | Qué hace | Dónde | Cómo se instala |
 | --- | --- | --- | --- |
-| journald | Guarda los logs de la máquina y de cada contenedor | Cada máquina | Ya está |
-| `systemd-journal-upload` | Envía el journal al almacén y recuerda por dónde iba. Si el almacén no responde, se para; systemd lo arranca otra vez cada minuto (`obs_agent_upload_retry`) | Cada máquina | Paquete del sistema (`systemd-journal-remote`) |
-| `node_exporter` | Métricas del sistema: CPU, memoria, disco, red… | Cada máquina, `127.0.0.1:9100` | Paquete del sistema (`prometheus-node-exporter`) |
-| Temporizador con `nvidia-smi` (`infra-podman-obs-gpu.timer`) | Métricas de la GPU (`obs_gpu_*`: temperatura, uso, consumo y reloj), a través de `node_exporter` | Solo máquinas con GPU NVIDIA (`obs_agent_gpu: true`) | Unidad systemd del sistema |
+| journald | Guarda los logs de la máquina y de cada contenedor | Cada máquina | Ya está (con el journal en disco, `/var/log/journal`) |
+| Fluent Bit (`<entorno>-obs-journal`) | Lee el journal y lo envía al almacén. Recuerda por dónde iba y guarda en disco lo que no pudo enviar (hasta `obs_agent_journal_buffer_max`, 1 GB); reintenta con pausas de hasta un minuto (`obs_agent_upload_retry`) | Cada máquina; su salud en `127.0.0.1:2020` | Contenedor Quadlet con la red del host y sin etiqueta de SELinux (R62). Del host, solo una ACL para leer el journal |
+| `node_exporter` (`<entorno>-obs-node`) | Métricas del sistema: CPU, memoria, disco, red… | Cada máquina, `127.0.0.1:9100` | Contenedor Quadlet que ve la red, los procesos y `/` del host en solo lectura (R62) |
+| Temporizador con `nvidia-smi` (`infra-podman-obs-gpu.timer`) | Métricas de la GPU (`obs_gpu_*`: temperatura, uso, consumo y reloj), a través de `node_exporter` | Solo donde hay `nvidia-smi` (`obs_agent_gpu: auto`, por defecto) | Unidad systemd del sistema |
 | `vmagent` (`<entorno>-obs-agent`) | Lee las métricas de la máquina y las envía con la etiqueta `machine`; las guarda en disco si no hay conexión (hasta `obs_agent_queue_max`, 1 GB) | Cada máquina, `127.0.0.1:8429` | Contenedor Quadlet con la red del host (R62) |
 | VictoriaMetrics (`<entorno>-obs-metrics`) | Guarda y sirve las métricas. Su web: `/vmui` | Solo en la máquina del almacén, `127.0.0.1:18010` | Contenedor Quadlet |
 | VictoriaLogs (`<entorno>-obs-logs`) | Guarda y sirve los logs. Su web: `/select/vmui` | Solo en la máquina del almacén, `127.0.0.1:18011` | Contenedor Quadlet |
 
-Sin métricas por contenedor (`prometheus-podman-exporter`) en la fase 3: no tiene paquete en Ubuntu 24.04. Los arranques, paradas y fallos de cada contenedor están en sus logs. Se decide con las alertas (R62).
+**La misma instalación en cualquier Linux con systemd y Podman** (Ubuntu, Fedora, Fedora Atomic): no se instala ningún paquete ni se toca la imagen base.
+
+Sin métricas por contenedor (`prometheus-podman-exporter`) en la fase 3. Los arranques, paradas y fallos de cada contenedor están en sus logs. Se decide con las alertas (R62).
 
 ## 4. Al añadir una aplicación
 
@@ -129,8 +132,8 @@ No necesita secretos. Pide la contraseña de `sudo`: crea su carpeta y, en `prod
 Después del almacén.
 
 1. **Apaga lo viejo de Docker:** Prometheus, Grafana, su `node_exporter` y el exporter de la GPU. El `node_exporter` viejo ocupa el puerto 9100 y el `apply` se para si lo encuentra. No hay nada que conservar (R62).
-2. En el repo de datos, en `inventory/<entorno>/hosts.yml`, el grupo `obs_agent_hosts` con la misma máquina que `obs_store_hosts`. En `prod`, además, `obs_agent_gpu: true` para el servidor principal: en su `host_vars`, o en `group_vars/obs_agent_hosts.yml` si es la única máquina del grupo.
-3. `./deploy.sh plan obs-agent`, `apply`, y la comprobación de [`OPERATIONS.md`](OPERATIONS.md), apartado 4. Primero en `dev` (sin GPU) y después en `prod`.
+2. En el repo de datos, en `inventory/<entorno>/hosts.yml`, el grupo `obs_agent_hosts` con la misma máquina que `obs_store_hosts`. Nada más: la GPU se detecta sola (`obs_agent_gpu: auto`).
+3. `./deploy.sh plan obs-agent`, `apply`, y la comprobación de [`OPERATIONS.md`](OPERATIONS.md), apartado 4. Primero en `dev` y después en `prod`.
 
 **La primera vez envía todo el journal que hay en la máquina,** no solo lo nuevo: puede tardar unos minutos. VictoriaLogs descarta lo que tenga más de 90 días.
 

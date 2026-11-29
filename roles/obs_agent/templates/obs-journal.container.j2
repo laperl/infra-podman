@@ -1,0 +1,44 @@
+# {{ ansible_managed | default('Managed by infra-podman') }}
+# Observability agent, the logs of this machine (SPEC 4.8, R62): Fluent Bit reads the journal
+# read-only and sends it to the store. It remembers where it was (a cursor) and keeps on disk
+# what the store could not take yet, so nothing is lost while the store is unreachable.
+# Configuration: {{ obs_agent_journal_config_hash }}
+# (its hash: a new configuration changes this unit, so the container restarts with it.)
+[Unit]
+Description=Observability agent, Fluent Bit ({{ infra_env }})
+
+[Container]
+ContainerName={{ obs_agent_journal_name }}
+Image={{ fluentbit_image }}
+Label=infra.env={{ infra_env }}
+Label=infra.app=obs
+Label=infra.component=journal
+Label=infra.managed-by=infra-podman
+LogDriver=journald
+
+# The store may be on this same machine, on 127.0.0.1, as for vmagent; and SELinux would
+# hide the journal from it. Approved exceptions; no capabilities, no secrets (R62).
+# policy-exception: host-network (R62)
+# policy-exception: label-disable (R62)
+Network=host
+SecurityLabelDisable=true
+Volume=/var/log/journal:/var/log/journal:ro
+Volume={{ obs_agent_config_dir }}/fluent-bit.yaml:/etc/fluent-bit/fluent-bit.yaml:ro
+Volume={{ obs_agent_journal_dir }}:/state
+# Quadlet 4.9 has no Entrypoint= (docs/COMPATIBILITY.md).
+Exec=-c /etc/fluent-bit/fluent-bit.yaml
+
+# Resource limits (R46): the only place they are written.
+PodmanArgs=--memory={{ obs_agent_journal_memory }} --cpus={{ obs_agent_journal_cpus }} --entrypoint=/fluent-bit/bin/fluent-bit
+PidsLimit={{ obs_agent_pids_limit }}
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=all
+NoNewPrivileges=true
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

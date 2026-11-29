@@ -9,6 +9,7 @@
 # {{ backup_name }} (:Z); relabelling it from here would lock that container out. Without
 # a label of its own this container can read it (docs/COMPATIBILITY.md). Still rootless,
 # read-only, with no capabilities.
+# policy-exception: label-disable (R44)
 [Unit]
 Description=Copy of the backups to the backup server ({{ infra_env }})
 

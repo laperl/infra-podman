@@ -3,7 +3,7 @@
 [Unit]
 Description=NVIDIA GPU values for node_exporter (infra-podman)
 
-# As root: the folder of node_exporter is root's, as the package leaves it. systemd lets it
+# As root, the owner of the textfile folder and of the GPU devices. systemd lets it
 # write only there, and hides the homes and /tmp.
 [Service]
 Type=oneshot

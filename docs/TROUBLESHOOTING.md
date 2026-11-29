@@ -251,14 +251,15 @@ Cómo funciona: [`OBSERVABILITY.md`](OBSERVABILITY.md). Sus logs, en el servidor
 
 ## 15. Agentes de la observabilidad
 
-Cómo funcionan: [`OBSERVABILITY.md`](OBSERVABILITY.md). Sus logs: `sudo journalctl -u prometheus-node-exporter`, `-u systemd-journal-upload` o `-u infra-podman-obs-gpu`, y `sudo journalctl _SYSTEMD_USER_UNIT=prod-obs-agent.service` (`vmagent`).
+Cómo funcionan: [`OBSERVABILITY.md`](OBSERVABILITY.md). Sus logs: `sudo journalctl _SYSTEMD_USER_UNIT=prod-obs-node.service` (o `prod-obs-agent`, `prod-obs-journal`) y, la GPU, `sudo journalctl -u infra-podman-obs-gpu`.
 
 | Lo que ves | Por qué | Qué hacer |
 | --- | --- | --- |
 | `Port 9100 is taken by another program` | Otro `node_exporter`, casi siempre el viejo de Docker | Apágalo (`docker ps`, `docker stop`) y vuelve a aplicar. No se ha cambiado nada |
 | `This machine is not the one of the store, and the store is not on an encrypted disk` | Has puesto en `obs_agent_hosts` una máquina distinta de la del almacén antes de la 3b | Quítala del grupo hasta que el almacén esté en el disco cifrado (SPEC 4.8) |
-| `The agents install Ubuntu packages` | La máquina no es Ubuntu (el portátil) | Llega en la 3b |
+| `keeps the journal only in memory: there is no /var/log/journal` | El journal de esa máquina no se guarda en disco | `sudo mkdir /var/log/journal && sudo systemctl restart systemd-journald`, y vuelve a aplicar |
+| `obs_agent_gpu is true, but there is no …nvidia-smi` | Has pedido la GPU y no hay driver | Instala el driver de NVIDIA o deja `obs_agent_gpu` en `auto` |
 | No llegan métricas de la máquina | `vmagent` no alcanza el almacén | `curl -s http://127.0.0.1:8429/metrics \| grep vmagent_remotewrite_pending` muestra lo que espera en cola; `curl -s http://<almacén>:18010/health` desde esa máquina debe decir `OK` |
-| No llegan logs | `systemd-journal-upload` no alcanza el almacén | `systemctl status systemd-journal-upload`: si dice `activating (auto-restart)`, espera al almacén y lo reintenta cada minuto. Lo pendiente sigue en el journal |
+| No llegan logs | Fluent Bit no alcanza el almacén, o no puede leer el journal | `curl -s http://127.0.0.1:2020/api/v1/health`. Si no dice `ok`, sus logs (arriba). Si dicen que no puede abrir el journal: `getfacl /var/log/journal` debe mostrar `user:svc_runner:r-x`; si no, vuelve a aplicar |
 | La GPU no sale (`obs_gpu_up 0`) | `nvidia-smi` no respondió | `nvidia-smi` a mano; `systemctl status infra-podman-obs-gpu` |
-| El primer envío de logs tarda | La primera vez envía todo el journal de la máquina | Espera; `systemctl status systemd-journal-upload` muestra que sigue |
+| El primer envío de logs tarda | La primera vez envía todo el journal de la máquina | Espera; `curl -s http://127.0.0.1:2020/api/v2/metrics/prometheus \| grep fluentbit_output_proc_records_total` muestra que avanza |

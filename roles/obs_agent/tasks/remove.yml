@@ -1,24 +1,21 @@
 ---
-# Stop sending. The packages and their own data stay; only what this role added goes.
-- name: Remove vmagent with quadlet_deploy
+# Stop sending. The queue, the buffer and the cursor stay in the home of the service user.
+- name: Remove the agents with quadlet_deploy
   ansible.builtin.include_role:
     name: quadlet_deploy
   vars:
     quadlet_deploy_units: "{{ obs_agent_quadlet_units }}"
     quadlet_deploy_state: absent
 
-- name: Stop the GPU timer and systemd-journal-upload
+- name: Stop the GPU timer
   ansible.builtin.systemd_service:
-    name: "{{ item }}"
+    name: "{{ obs_agent_gpu_unit }}.timer"
     enabled: false
     state: stopped
-  loop:
-    - "{{ obs_agent_gpu_unit }}.timer"
-    - systemd-journal-upload.service
   become: true
   failed_when: false
 
-- name: Remove what the role added
+- name: Remove what the role added to the host
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
@@ -26,12 +23,13 @@
     - "/etc/systemd/system/{{ obs_agent_gpu_unit }}.timer"
     - "/etc/systemd/system/{{ obs_agent_gpu_unit }}.service"
     - "{{ obs_agent_gpu_script }}"
-    - /etc/systemd/journal-upload.conf.d/infra-podman.conf
-    - /etc/systemd/system/systemd-journal-upload.service.d/infra-podman.conf
+    - "{{ obs_agent_journal_acl }}"
   become: true
 
+# The ACL already given stays until the next boot, when systemd no longer puts it back.
 - name: Say what stays
   ansible.builtin.debug:
     msg: >-
-      vmagent, the GPU timer and systemd-journal-upload are stopped. node_exporter stays
-      installed and on 127.0.0.1; to remove it: sudo apt remove prometheus-node-exporter.
+      The three agents and the GPU timer are stopped. Their queue, buffer and cursor stay in
+      {{ obs_agent_home }}/.local/share/infra-podman/. The read access of {{ service_user }} to
+      the journal goes at the next boot.

@@ -62,6 +62,8 @@ images:
   victoriametrics_image: [obs-store, obs-agent]
   victorialogs_image: [obs-store, obs-agent]
   vmagent_image: [obs-agent]
+  node_exporter_image: [obs-agent]
+  fluentbit_image: [obs-agent]
 
 rules:
   - name: base

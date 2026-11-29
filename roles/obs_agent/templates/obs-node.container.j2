@@ -1,0 +1,43 @@
+# {{ ansible_managed | default('Managed by infra-podman') }}
+# Observability agent, the metrics of this machine (SPEC 4.8, R62): node_exporter, in the way
+# its project documents for a container, seeing the host through /host. Listens only on
+# 127.0.0.1, where vmagent reads it. The values of the GPU arrive as files in /textfile.
+[Unit]
+Description=Observability agent, node_exporter ({{ infra_env }})
+
+[Container]
+ContainerName={{ obs_agent_node_name }}
+Image={{ node_exporter_image }}
+Label=infra.env={{ infra_env }}
+Label=infra.app=obs
+Label=infra.component=node
+Label=infra.managed-by=infra-podman
+LogDriver=journald
+
+# It measures the machine, not itself: the network and processes of the host, and its file
+# system read-only. Approved exceptions; no capabilities, no secrets, nothing written (R62).
+# policy-exception: host-network (R62)
+# policy-exception: host-pid (R62)
+# policy-exception: host-root (R62)
+# policy-exception: label-disable (R62)
+Network=host
+Volume=/:/host:ro,rslave
+Volume={{ obs_agent_textfile_dir }}:/textfile:ro
+# SELinux would hide the files of the host from it.
+SecurityLabelDisable=true
+# The arguments of /bin/node_exporter, the image's entrypoint.
+Exec=--path.rootfs=/host --web.listen-address=127.0.0.1:{{ obs_agent_node_exporter_port }} --collector.textfile.directory=/textfile
+
+# Resource limits (R46): the only place they are written.
+PodmanArgs=--memory={{ obs_agent_node_memory }} --cpus={{ obs_agent_node_cpus }} --pid=host
+PidsLimit={{ obs_agent_pids_limit }}
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

@@ -50,10 +50,10 @@ all:
       vars:
         obs_agent_machine: ci
         obs_agent_scrape_interval: 10s
-        obs_agent_gpu: true
+        # auto (the default) finds it: the GPU is read because nvidia-smi is there.
         obs_agent_nvidia_smi: /usr/local/bin/fake-nvidia-smi
         obs_agent_gpu_interval: 10s
-        obs_agent_upload_retry: 10s
+        obs_agent_upload_retry: 10
     # The observability store (playbook obs-store, R62): its own data folder in the home of
     # svc_runner, unencrypted (obs_store_encrypted false), as on the main server before the disk.
     obs_store_hosts:
