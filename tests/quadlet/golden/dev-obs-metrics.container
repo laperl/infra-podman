@@ -19,8 +19,10 @@ Label=infra.managed-by=infra-podman
 LogDriver=journald
 
 Volume=/home/svc_runner/.local/share/infra-podman/dev-obs/metrics:/storage:Z
+# The dashboards of the "Dashboards" tab of /vmui (R65): read-only, read on every request.
+Volume=/home/svc_runner/.config/infra-podman/dev-obs-metrics/dashboards:/dashboards:ro,Z
 # The arguments of /victoria-metrics-prod, the image's entrypoint.
-Exec=-storageDataPath=/storage -retentionPeriod=1y -httpListenAddr=:8428
+Exec=-storageDataPath=/storage -retentionPeriod=1y -httpListenAddr=:8428 -vmui.customDashboardsPath=/dashboards
 # Its own internal network: no way out (R58). The ports are published from it.
 Network=dev-obs-metrics-net.network
 PublishPort=127.0.0.1:17010:8428

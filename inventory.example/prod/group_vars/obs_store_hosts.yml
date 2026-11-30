@@ -15,3 +15,7 @@
 # Where they listen; the other machines send to the tailscale_serve ports.
 # obs_store_metrics_networking: {inbound: {publish: ["127.0.0.1:18010:8428"], tailscale_serve: [18010]}}
 # obs_store_logs_networking: {inbound: {publish: ["127.0.0.1:18011:9428"], tailscale_serve: [18011]}}
+
+# Your own dashboards (R65, docs/OBSERVABILITY.md, section 4), next to those every role brings:
+# paths on the laptop, for example a dashboards/ folder at the root of the data repository.
+# obs_store_dashboards_extra: ["{{ inventory_dir }}/../../dashboards/gpu.json"]

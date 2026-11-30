@@ -43,6 +43,15 @@ obs_store_tailscale_serve: >-
   {{ ((obs_store_metrics_networking.inbound | default({})).tailscale_serve | default([]))
      + ((obs_store_logs_networking.inbound | default({})).tailscale_serve | default([])) }}
 
+# Dashboards (R65, docs/OBSERVABILITY.md, section 4): the "Dashboards" tab of the web interface
+# of VictoriaMetrics (/vmui). Every role may bring its own, as
+# roles/<role>/files/dashboards/<role>.json; all of them are installed here, wherever their
+# application runs. obs_store_dashboards_extra: your own, as paths on the machine that runs
+# Ansible (for example "{{ inventory_dir }}/../../dashboards/mine.json" in the data repository).
+# Each file is checked before anything changes: one that does not load hides every dashboard.
+obs_store_dashboards_extra: []
+obs_store_dashboard_files: "{{ (role_path ~ '/..') | role_dashboards + obs_store_dashboards_extra }}"
+
 # Resource limits of each container (R46). Memory and CPU go through PodmanArgs=
 # (docs/COMPATIBILITY.md: no Memory= key in 4.9). Both size their caches from the memory limit.
 # Go starts a thread per CPU of the machine: the process limit leaves room for that.
@@ -62,6 +71,8 @@ obs_store_metrics_name: "{{ obs_store_name }}-metrics"
 obs_store_logs_name: "{{ obs_store_name }}-logs"
 obs_store_metrics_dir: "{{ obs_store_dir }}/metrics"
 obs_store_logs_dir: "{{ obs_store_dir }}/logs"
+# Configuration, not data: it lives with the service user, never on the data disk.
+obs_store_dashboards_dir: "{{ obs_store_home }}/.config/infra-podman/{{ obs_store_metrics_name }}/dashboards"
 
 # What quadlet_deploy installs, and what CI renders (scripts/render-quadlets.yml).
 obs_store_quadlet_units:

@@ -67,7 +67,7 @@ El almacén no sabe cuántas máquinas hay: acepta lo que le llega. Cada máquin
 | `node_exporter` (`<entorno>-obs-node`) | Métricas del sistema: CPU, memoria, disco, red… | Cada máquina, `127.0.0.1:9100` | Contenedor Quadlet que ve la red, los procesos y `/` del host en solo lectura (R62) |
 | Temporizador con `nvidia-smi` (`infra-podman-obs-gpu.timer`) | Métricas de la GPU (`obs_gpu_*`: temperatura, uso, consumo y reloj), a través de `node_exporter` | Solo donde hay `nvidia-smi` (`obs_agent_gpu: auto`, por defecto) | Unidad systemd del sistema |
 | `vmagent` (`<entorno>-obs-agent`) | Lee las métricas de la máquina y las envía con la etiqueta `machine`; las guarda en disco si no hay conexión (hasta `obs_agent_queue_max`, 1 GB) | Cada máquina, `127.0.0.1:8429` | Contenedor Quadlet con la red del host (R62) |
-| VictoriaMetrics (`<entorno>-obs-metrics`) | Guarda y sirve las métricas. Su web: `/vmui` | Solo en la máquina del almacén, `127.0.0.1:18010` | Contenedor Quadlet |
+| VictoriaMetrics (`<entorno>-obs-metrics`) | Guarda y sirve las métricas. Su web: `/vmui`, con un cuadro de mando por aplicación en la pestaña «Dashboards» (apartado 4, R65) | Solo en la máquina del almacén, `127.0.0.1:18010` | Contenedor Quadlet |
 | VictoriaLogs (`<entorno>-obs-logs`) | Guarda y sirve los logs. Su web: `/select/vmui` | Solo en la máquina del almacén, `127.0.0.1:18011` | Contenedor Quadlet |
 
 **La misma instalación en cualquier Linux con systemd y Podman** (Ubuntu, Fedora, Fedora Atomic): no se instala ningún paquete ni se toca la imagen base.
@@ -82,7 +82,25 @@ Es un paso de [`services/ADD_APP.md`](services/ADD_APP.md) desde la fase 3a. Cas
 2. **¿La aplicación publica sus propias métricas** (una ruta `/metrics` en formato Prometheus)? Se mira en su documentación oficial, al hacer la ficha.
    - **No:** no se hace nada más.
    - **Sí:** la aplicación publica ese puerto en `127.0.0.1`, como su web (`networking.inbound.publish`), y se añade a `obs_agent_extra_targets` de su máquina (`{job: <instancia>, target: "127.0.0.1:<puerto>"}`). No necesita `egress` ni otra red: `vmagent` tiene la red del host (R62).
-3. **Comprobarlo:** tras el `apply`, sus logs y, si las tiene, sus métricas aparecen en el almacén. El paso exacto irá a su página de servicio.
+3. **Su cuadro de mando** (R65): `roles/<rol>/files/dashboards/<rol>.json` (o `<rol>-<tema>.json` si son varios). Lo instala el rol `obs_store`, esté donde esté la aplicación: tras el `apply` del almacén aparece en `/vmui`, pestaña «Dashboards». Qué enseñar se decide en la ficha: lo que dice si la aplicación funciona (peticiones, errores, tiempos) con sus métricas si las tiene, y si no, las de su máquina.
+   - **El formato** es el de los cuadros predefinidos de VictoriaMetrics: un título y filas; cada fila, un título y gráficas; cada gráfica, al menos una consulta en `expr`. Opcionales: `description`, `unit`, `alias`, `showLegend` y `width` (de 1 a 12 columnas). Ejemplo:
+
+     ```json
+     {
+       "title": "Firefly III",
+       "rows": [
+         {"title": "Máquina", "panels": [
+           {"title": "Memoria libre", "unit": "bytes", "width": 6, "expr": ["node_memory_MemAvailable_bytes"]}
+         ]}
+       ]
+     }
+     ```
+
+   - **Un fichero que no se puede leer deja la pestaña vacía**: VictoriaMetrics no enseña ninguno. Por eso el `plan`, el `apply` y el CI (`tests/unit/test_dashboards.py`) validan cada uno y dicen qué le falta.
+   - **Los logs no tienen cuadro** (VictoriaLogs no lo admite): su página de servicio lleva las búsquedas útiles, como la del paso 1.
+4. **Comprobarlo:** tras el `apply`, sus logs y, si las tiene, sus métricas aparecen en el almacén, y su cuadro de mando en `/vmui`. El paso exacto irá a su página de servicio.
+
+**Tus propios cuadros de mando:** en el repo de datos, con `obs_store_dashboards_extra` en `group_vars/obs_store_hosts.yml`, una lista de rutas a sus ficheros, por ejemplo `["{{ inventory_dir }}/../../dashboards/gpu.json"]`. Se validan igual. Al quitar uno de la lista o del repo, el siguiente `apply` del almacén lo borra.
 
 Los datos sensibles de cada aplicación (cuentas, importes, contraseñas en un log) se revisan en la ficha: lo que no debe salir de la máquina se deja fuera.
 

@@ -59,6 +59,46 @@
     - "{{ obs_store_metrics_dir }}"
     - "{{ obs_store_logs_dir }}"
 
+# The dashboards (R65): a folder of the service user, mounted read-only. VictoriaMetrics reads
+# it on every request, so a changed dashboard needs no restart. Already checked in main.yml.
+- name: Create the dashboards folder
+  ansible.builtin.file:
+    path: "{{ obs_store_dashboards_dir }}"
+    state: directory
+    owner: "{{ service_user }}"
+    group: "{{ service_user }}"
+    mode: "0700"
+  become: true
+
+- name: Install the dashboards
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ obs_store_dashboards_dir }}/{{ item | basename }}"
+    owner: "{{ service_user }}"
+    group: "{{ service_user }}"
+    mode: "0600"
+  loop: "{{ obs_store_dashboard_files }}"
+  become: true
+
+- name: Find the dashboards installed before
+  ansible.builtin.find:
+    paths: "{{ obs_store_dashboards_dir }}"
+    patterns: "*.json"
+  register: obs_store_dashboards_found
+  become: true
+  check_mode: false
+
+- name: Remove the dashboards no longer declared
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ obs_store_dashboards_found.files | map(attribute='path')
+       | reject('in', obs_store_dashboard_files | map('basename')
+                      | map('regex_replace', '^', obs_store_dashboards_dir ~ '/') | list)
+       | list }}
+  become: true
+
 - name: Deploy with quadlet_deploy
   ansible.builtin.include_role:
     name: quadlet_deploy

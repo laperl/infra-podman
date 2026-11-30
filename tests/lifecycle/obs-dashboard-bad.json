@@ -1,0 +1,4 @@
+{
+  "title": "A dashboard with a panel without queries",
+  "rows": [{"title": "Row", "panels": [{"title": "No expr"}]}]
+}

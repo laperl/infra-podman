@@ -679,3 +679,22 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **Lo que cambia:** DEV ya no prueba la versión de Podman del servidor principal. Lo que solo falla en Podman 4.9 lo detecta el CI: los jobs de `lifecycle` corren en Ubuntu 24.04 con Podman 4.9, y `tests/quadlet` valida con el generador de 4.9. DEV prueba lo demás, y además Fedora con SELinux, como el portátil.
 - **Aprobada por:** el operador, el 2026-11-29.
 - **SPEC:** sección 2 (tabla de máquinas). [`SETUP.md`](SETUP.md), apartado 6.
+
+## 2026-11-30
+
+### R65. Un cuadro de mando por aplicación, como código, en la web de VictoriaMetrics
+
+- **Decisión:** cada aplicación o servicio nuevo trae su cuadro de mando: un JSON en `roles/<rol>/files/dashboards/<rol>.json`, en el formato de los cuadros predefinidos de la web de VictoriaMetrics (`/vmui`, pestaña «Dashboards»). El rol `obs_store` los instala todos, estén donde estén sus aplicaciones, junto a los del operador (`obs_store_dashboards_extra`, en el repo de datos), y quita los que ya no estén declarados. Para los logs, su página de servicio lleva las búsquedas de VictoriaLogs que hacen falta para ver qué pasa.
+- **Motivo:** el operador pidió (2026-11-30) poder ver lo que pasa en cada aplicación sin montar nada a mano cada vez, como lo haría un experto en operaciones, y que valga para todas las aplicaciones y servicios. Lo habitual es tener los cuadros de mando escritos en el repo e instalados por la herramienta de despliegue, no hechos a mano en la web.
+- **Cómo funciona:** VictoriaMetrics lee la carpeta de `-vmui.customDashboardsPath` en cada petición (`/vmui/custom-dashboards`), así que un cuadro cambiado no reinicia nada. Comprobado con el binario oficial v1.157.0, la versión de `images.yml`.
+- **Lo que se protege:** si un fichero de la carpeta no se puede leer, VictoriaMetrics no enseña ninguno (comprobado con el mismo binario). Por eso cada fichero se valida antes de cambiar nada, en el `plan` y en el `apply` (`plugins/filter/dashboards.py`), y en el CI (`tests/unit/test_dashboards.py`). Un fichero mal escrito para el `apply` con su nombre y qué le falta.
+- **Lo que se acepta:**
+  - La propia documentación de VictoriaMetrics sitúa su web para explorar y diagnosticar una sola señal, y Grafana o Perses para los cuadros de mando. Estos son sencillos (filas de gráficas con sus consultas), sin variables ni alertas. Bastan para empezar; Grafana sigue aplazada (R62).
+  - VictoriaLogs v1.54.0 no tiene cuadros predefinidos (comprobado en sus opciones): las vistas de logs son búsquedas escritas en cada página.
+  - Lo que ve el cuadro depende de lo que la aplicación mida. Sin métricas propias, solo hay las de la máquina y la GPU, y los logs.
+- **Descartado:**
+  - **Grafana ahora:** otra pieza, con su base y sus usuarios, para una sola persona (R62).
+  - **Cuadros hechos a mano en la web:** se pierden al mover el almacén y nadie los revisa.
+- **Lo que ya estaba instalado** (Firefly, su importador, pgAdmin, Postgres, las copias y los agentes) recibe su cuadro después de LiteLLM: [`ROADMAP.md`](ROADMAP.md).
+- **Aprobada por:** el operador, el 2026-11-30.
+- **SPEC:** 4.8. Cómo se hace: [`OBSERVABILITY.md`](OBSERVABILITY.md), apartado 4; [`services/ADD_APP.md`](services/ADD_APP.md), paso 13.

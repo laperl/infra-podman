@@ -19,8 +19,10 @@ Label=infra.managed-by=infra-podman
 LogDriver=journald
 
 Volume={{ obs_store_metrics_dir }}:/storage:Z
+# The dashboards of the "Dashboards" tab of /vmui (R65): read-only, read on every request.
+Volume={{ obs_store_dashboards_dir }}:/dashboards:ro,Z
 # The arguments of /victoria-metrics-prod, the image's entrypoint.
-Exec=-storageDataPath=/storage -retentionPeriod={{ obs_store_metrics_retention }} -httpListenAddr=:8428
+Exec=-storageDataPath=/storage -retentionPeriod={{ obs_store_metrics_retention }} -httpListenAddr=:8428 -vmui.customDashboardsPath=/dashboards
 # Its own internal network: no way out (R58). The ports are published from it.
 Network={{ obs_store_metrics_name }}-net.network
 {% for obs_store_published in obs_store_metrics_publish %}

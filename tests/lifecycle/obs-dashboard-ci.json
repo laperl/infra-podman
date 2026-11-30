@@ -1,0 +1,16 @@
+{
+  "title": "CI dashboard",
+  "rows": [
+    {
+      "title": "What check-obs_store.sh writes",
+      "panels": [
+        {
+          "title": "ci_obs_metric",
+          "description": "The metric written by the write step",
+          "width": 12,
+          "expr": ["ci_obs_metric"]
+        }
+      ]
+    }
+  ]
+}

@@ -63,6 +63,8 @@ all:
         # No tailscale_serve: no Tailscale on the runner, as in DEV.
         obs_store_metrics_networking: {inbound: {publish: ["127.0.0.1:17010:8428"]}}
         obs_store_logs_networking: {inbound: {publish: ["127.0.0.1:17011:9428"]}}
+        # One dashboard of the operator's own (R65), as the data repository would add it.
+        obs_store_dashboards_extra: ["{{ inventory_dir }}/obs-dashboard-ci.json"]
     postgres_hosts:
       hosts:
         localhost: {}
