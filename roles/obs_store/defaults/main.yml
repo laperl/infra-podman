@@ -46,8 +46,9 @@ obs_store_tailscale_serve: >-
 # Dashboards (R65, docs/OBSERVABILITY.md, section 4): the "Dashboards" tab of the web interface
 # of VictoriaMetrics (/vmui). Every role may bring its own, as
 # roles/<role>/files/dashboards/<role>.json; all of them are installed here, wherever their
-# application runs. obs_store_dashboards_extra: your own, as paths on the machine that runs
-# Ansible (for example "{{ inventory_dir }}/../../dashboards/mine.json" in the data repository).
+# application runs. obs_store_dashboards_extra: your own, inside the inventory folder of the
+# environment, the only part of the data repository that deploy.sh shows Ansible
+# (for example "{{ inventory_dir }}/dashboards/mine.json").
 # Each file is checked before anything changes: one that does not load hides every dashboard.
 obs_store_dashboards_extra: []
 obs_store_dashboard_files: "{{ (role_path ~ '/..') | role_dashboards + obs_store_dashboards_extra }}"

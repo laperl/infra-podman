@@ -100,7 +100,7 @@ Es un paso de [`services/ADD_APP.md`](services/ADD_APP.md) desde la fase 3a. Cas
    - **Los logs no tienen cuadro** (VictoriaLogs no lo admite): su página de servicio lleva las búsquedas útiles, como la del paso 1.
 4. **Comprobarlo:** tras el `apply`, sus logs y, si las tiene, sus métricas aparecen en el almacén, y su cuadro de mando en `/vmui`. El paso exacto irá a su página de servicio.
 
-**Tus propios cuadros de mando:** en el repo de datos, con `obs_store_dashboards_extra` en `group_vars/obs_store_hosts.yml`, una lista de rutas a sus ficheros, por ejemplo `["{{ inventory_dir }}/../../dashboards/gpu.json"]`. Se validan igual. Al quitar uno de la lista o del repo, el siguiente `apply` del almacén lo borra.
+**Tus propios cuadros de mando:** en el repo de datos, **dentro de la carpeta del inventario de cada entorno**, por ejemplo `inventory/prod/dashboards/gpu.json`: es lo único del repo de datos que `deploy.sh` deja ver a Ansible. Se declaran con `obs_store_dashboards_extra` en `group_vars/obs_store_hosts.yml`: `["{{ inventory_dir }}/dashboards/gpu.json"]`. Se validan igual: una ruta fuera de esa carpeta para el `plan` con `cannot be read`. Al quitar uno de la lista, el siguiente `apply` del almacén lo borra.
 
 Los datos sensibles de cada aplicación (cuentas, importes, contraseñas en un log) se revisan en la ficha: lo que no debe salir de la máquina se deja fuera.
 
