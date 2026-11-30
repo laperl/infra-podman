@@ -70,7 +70,7 @@
     mode: "0700"
   become: true
 
-- name: Install the dashboards
+- name: Install the dashboards of the roles
   ansible.builtin.copy:
     src: "{{ item }}"
     dest: "{{ obs_store_dashboards_dir }}/{{ item | basename }}"
@@ -78,6 +78,18 @@
     group: "{{ service_user }}"
     mode: "0600"
   loop: "{{ obs_store_dashboard_files }}"
+  become: true
+
+- name: Install your own dashboards
+  ansible.builtin.copy:
+    content: "{{ item | own_dashboard_json }}"
+    dest: "{{ obs_store_dashboards_dir }}/{{ item.name }}.json"
+    owner: "{{ service_user }}"
+    group: "{{ service_user }}"
+    mode: "0600"
+  loop: "{{ obs_store_dashboards_extra }}"
+  loop_control:
+    label: "{{ item.name }}"
   become: true
 
 - name: Find the dashboards installed before
@@ -94,7 +106,9 @@
     state: absent
   loop: >-
     {{ obs_store_dashboards_found.files | map(attribute='path')
-       | reject('in', obs_store_dashboard_files | map('basename')
+       | reject('in', ((obs_store_dashboard_files | map('basename') | list)
+                       + (obs_store_dashboards_extra | map(attribute='name')
+                          | map('regex_replace', '$', '.json') | list))
                       | map('regex_replace', '^', obs_store_dashboards_dir ~ '/') | list)
        | list }}
   become: true

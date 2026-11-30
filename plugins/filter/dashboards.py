@@ -12,6 +12,7 @@ least one query in expr. Checked against v1.157.0 (playbooks/group_vars/all/imag
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 DASHBOARD_KEYS = {"title", "rows"}
@@ -116,6 +117,47 @@ def dashboard_problems(paths) -> list[str]:
     return problems
 
 
+OWN_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+def own_dashboard_problems(dashboards, role_files=()) -> list[str]:
+    """What is wrong with the operator's own dashboards; an empty list when all are fine.
+
+    They are data in his inventory (obs_store_dashboards_extra in group_vars), not files:
+    each one is the dashboard itself, in YAML, plus a name, that becomes <name>.json in the
+    store. The name cannot be repeated nor be the one of a role's dashboard (role_files).
+    """
+    if not isinstance(dashboards, (list, tuple)):
+        return ["obs_store_dashboards_extra is a list of dashboards, each one with a name"]
+    taken = {Path(str(item)).stem for item in role_files}
+    problems = []
+    seen = set()
+    for n, item in enumerate(dashboards, 1):
+        if not isinstance(item, dict):
+            problems.append(f"obs_store_dashboards_extra, item {n} is not a dashboard (a mapping)")
+            continue
+        name = item.get("name")
+        if not isinstance(name, str) or not OWN_NAME.match(name):
+            problems.append(f"obs_store_dashboards_extra, item {n}: name must be lowercase letters, digits and dashes (gpu, host-overview)")
+            continue
+        if name in seen:
+            problems.append(f"{name}: the name is twice in obs_store_dashboards_extra")
+            continue
+        if name in taken:
+            problems.append(f"{name}: a role already brings a dashboard with that name; choose another")
+            continue
+        seen.add(name)
+        content = {key: value for key, value in item.items() if key != "name"}
+        problems += content_problems(f"{name} (obs_store_dashboards_extra)", json.dumps(content))
+    return problems
+
+
+def own_dashboard_json(item) -> str:
+    """The JSON file of one of the operator's own dashboards: the dashboard without its name."""
+    return json.dumps({key: value for key, value in item.items() if key != "name"},
+                      indent=2, ensure_ascii=False) + "\n"
+
+
 def role_dashboards(roles_dir) -> list[str]:
     """The dashboards every role brings: roles/<role>/files/dashboards/*.json, sorted.
 
@@ -127,4 +169,9 @@ def role_dashboards(roles_dir) -> list[str]:
 
 class FilterModule:
     def filters(self):
-        return {"dashboard_problems": dashboard_problems, "role_dashboards": role_dashboards}
+        return {
+            "dashboard_problems": dashboard_problems,
+            "own_dashboard_json": own_dashboard_json,
+            "own_dashboard_problems": own_dashboard_problems,
+            "role_dashboards": role_dashboards,
+        }

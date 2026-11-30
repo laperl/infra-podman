@@ -45,7 +45,9 @@
 # at all if one file does not load (plugins/filter/dashboards.py).
 - name: Check the dashboards
   vars:
-    obs_store_dashboard_problems: "{{ obs_store_dashboard_files | dashboard_problems }}"
+    obs_store_dashboard_problems: >-
+      {{ (obs_store_dashboard_files | dashboard_problems)
+         + (obs_store_dashboards_extra | own_dashboard_problems(obs_store_dashboard_files)) }}
   ansible.builtin.assert:
     that: obs_store_dashboard_problems | length == 0
     fail_msg: >-

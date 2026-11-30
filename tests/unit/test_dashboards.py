@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 REPO = Path(__file__).resolve().parents[2]
 PLUGIN = REPO / "plugins/filter/dashboards.py"
 spec = importlib.util.spec_from_file_location("dashboards_filter", PLUGIN)
@@ -14,6 +16,8 @@ dashboards_filter = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dashboards_filter)
 problems = dashboards_filter.dashboard_problems
 content = dashboards_filter.content_problems
+own = dashboards_filter.own_dashboard_problems
+own_json = dashboards_filter.own_dashboard_json
 
 GOOD = {"title": "App", "rows": [{"title": "Row", "panels": [{"title": "Up", "width": 6, "expr": ["up"]}]}]}
 
@@ -34,12 +38,23 @@ class RepositoryDashboards(unittest.TestCase):
             self.assertTrue(path.name == f"{role}.json" or path.name.startswith(f"{role}-"),
                             f"{path}: name it {role}.json or {role}-<topic>.json")
 
-    def test_the_lifecycle_fixtures(self) -> None:
-        here = REPO / "tests/lifecycle"
-        self.assertEqual(problems([str(here / "obs-dashboard-ci.json")]), [])
-        found = problems([str(here / "obs-dashboard-bad.json")])
+    def test_the_lifecycle_inventory(self) -> None:
+        """The dashboard of tests/lifecycle/inventory.yml, written as the operator would."""
+        text = (REPO / "tests/lifecycle/inventory.yml").read_text(encoding="utf-8")
+        data = yaml.safe_load(text)
+        found = []
+
+        def walk(node) -> None:
+            if isinstance(node, dict):
+                if "obs_store_dashboards_extra" in node:
+                    found.append(node["obs_store_dashboards_extra"])
+                for value in node.values():
+                    walk(value)
+
+        walk(data)
         self.assertEqual(len(found), 1)
-        self.assertIn("expr must be a list", found[0])
+        self.assertEqual(own(found[0]), [])
+        self.assertEqual([item["title"] for item in found[0]], ["CI dashboard"])
 
 
 class ContentProblems(unittest.TestCase):
@@ -112,6 +127,39 @@ class DashboardProblems(unittest.TestCase):
         self.assertEqual(len(found), 2)
         self.assertTrue(found[0].startswith("a.json"))
         self.assertTrue(found[1].startswith("c.json"))
+
+
+class OwnDashboards(unittest.TestCase):
+    """The operator's own dashboards: data in his inventory, each one with a name."""
+
+    def test_fine(self) -> None:
+        self.assertEqual(own([]), [])
+        self.assertEqual(own([{"name": "gpu", **GOOD}, {"name": "host-overview", **GOOD}]), [])
+
+    def test_the_json_is_the_dashboard_without_its_name(self) -> None:
+        written = own_json({"name": "gpu", **GOOD})
+        self.assertEqual(json.loads(written), GOOD)
+        self.assertTrue(written.endswith("\n"))
+        self.assertIn("Ñ", own_json({"name": "x", "title": "Ñ"}))
+
+    def test_what_is_not(self) -> None:
+        for dashboards, part in (
+            ({"name": "gpu"}, "is a list of dashboards"),
+            (["gpu.json"], "is not a dashboard"),
+            ([GOOD], "name must be"),
+            ([{"name": "GPU", **GOOD}], "name must be"),
+            ([{"name": "gpu.json", **GOOD}], "name must be"),
+            ([{"name": "../x", **GOOD}], "name must be"),
+            ([{"name": "gpu", **GOOD}, {"name": "gpu", **GOOD}], "is twice"),
+            ([{"name": "gpu", "title": "x"}], "rows must be a list"),
+            ([{"name": "gpu", **GOOD, "rowz": []}], "unknown key rowz"),
+        ):
+            found = own(dashboards)
+            self.assertTrue(any(part in item for item in found), (dashboards, found))
+
+    def test_a_role_name_is_taken(self) -> None:
+        found = own([{"name": "litellm", **GOOD}], ["/repo/roles/litellm/files/dashboards/litellm.json"])
+        self.assertIn("a role already brings", found[0])
 
 
 if __name__ == "__main__":

@@ -145,7 +145,6 @@ rules:
   - name: Observability store, its own check
     paths:
       - tests/lifecycle/check-obs_store.sh
-      - tests/lifecycle/obs-dashboard-*.json
       # The store installs the dashboards of every role (R65).
       - roles/*/files/dashboards/*
       - plugins/filter/dashboards.py

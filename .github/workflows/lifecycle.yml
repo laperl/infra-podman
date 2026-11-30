@@ -1442,7 +1442,8 @@ jobs:
       - name: A wrong dashboard is refused; one no longer declared goes away
         run: |
           if ansible-playbook -i "$INV" playbooks/obs-store.yml \
-              -e '{"obs_store_dashboards_extra": ["tests/lifecycle/obs-dashboard-bad.json"]}' > dash-refusal.log 2>&1; then
+              -e '{"obs_store_dashboards_extra": [{"name": "bad", "title": "No queries", "rows": [{"title": "Row", "panels": [{"title": "No expr"}]}]}]}' \
+              > dash-refusal.log 2>&1; then
             echo "::error::a wrong dashboard was installed"; exit 1
           fi
           grep -q 'expr must be a list' dash-refusal.log || { cat dash-refusal.log; echo "::error::unexpected refusal"; exit 1; }

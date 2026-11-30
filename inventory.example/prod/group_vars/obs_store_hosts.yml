@@ -16,6 +16,14 @@
 # obs_store_metrics_networking: {inbound: {publish: ["127.0.0.1:18010:8428"], tailscale_serve: [18010]}}
 # obs_store_logs_networking: {inbound: {publish: ["127.0.0.1:18011:9428"], tailscale_serve: [18011]}}
 
-# Your own dashboards (R65, docs/OBSERVABILITY.md, section 4), next to those every role brings.
-# They live inside this inventory folder: deploy.sh only shows Ansible inventory/<env>/.
-# obs_store_dashboards_extra: ["{{ inventory_dir }}/dashboards/gpu.json"]
+# Optional: your own dashboards (R65, docs/OBSERVABILITY.md, section 4), for what no role covers
+# (the GPU, a view of several applications). Those of the applications come with their roles:
+# nothing to write here for them. Each one is the dashboard in YAML plus a name, installed as
+# <name>.json in the store:
+# obs_store_dashboards_extra:
+#   - name: gpu
+#     title: GPU
+#     rows:
+#       - title: Use
+#         panels:
+#           - {title: Load of the machine, width: 12, expr: ["node_load1"]}

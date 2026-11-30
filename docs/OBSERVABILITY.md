@@ -100,7 +100,23 @@ Es un paso de [`services/ADD_APP.md`](services/ADD_APP.md) desde la fase 3a. Cas
    - **Los logs no tienen cuadro** (VictoriaLogs no lo admite): su página de servicio lleva las búsquedas útiles, como la del paso 1.
 4. **Comprobarlo:** tras el `apply`, sus logs y, si las tiene, sus métricas aparecen en el almacén, y su cuadro de mando en `/vmui`. El paso exacto irá a su página de servicio.
 
-**Tus propios cuadros de mando:** en el repo de datos, **dentro de la carpeta del inventario de cada entorno**, por ejemplo `inventory/prod/dashboards/gpu.json`: es lo único del repo de datos que `deploy.sh` deja ver a Ansible. Se declaran con `obs_store_dashboards_extra` en `group_vars/obs_store_hosts.yml`: `["{{ inventory_dir }}/dashboards/gpu.json"]`. Se validan igual: una ruta fuera de esa carpeta para el `plan` con `cannot be read`. Al quitar uno de la lista, el siguiente `apply` del almacén lo borra.
+**Tus propios cuadros de mando (opcional).** Los de las aplicaciones los traen sus roles y no hay que escribir nada en el inventario. Los tuyos son para lo que no cubre ningún rol, como la GPU o una vista de varias aplicaciones juntas.
+- **Dónde:** son datos de tu inventario, como cualquier otra variable. Van en `inventory/<entorno>/group_vars/obs_store_hosts.yml`, en la lista `obs_store_dashboards_extra`. No son ficheros sueltos: no hay rutas que mantener, y `deploy.sh` ya le deja ver a Ansible esa carpeta.
+- **Cómo:** cada uno es el cuadro en YAML, con el mismo formato que el JSON de arriba, más un `name` (letras minúsculas, cifras y guiones). Se instala como `<name>.json`:
+
+  ```yaml
+  obs_store_dashboards_extra:
+    - name: gpu
+      title: GPU
+      rows:
+        - title: Uso
+          panels:
+            - {title: Carga de la máquina, width: 12, expr: ["node_load1"]}
+  ```
+
+- **Se validan igual** antes de cambiar nada. Un nombre repetido, o igual al de un cuadro de un rol, también para el `plan`.
+- **Al quitar uno de la lista**, el siguiente `apply` del almacén lo borra.
+- **Si la lista crece mucho**, no la partas en una carpeta `group_vars/obs_store_hosts/` mientras exista el fichero `obs_store_hosts.yml`. Con los dos a la vez, Ansible lee solo la carpeta y deja de leer el fichero sin avisar (comprobado con ansible-core 2.21). Si la partes, pasa todo el fichero a la carpeta.
 
 Los datos sensibles de cada aplicación (cuentas, importes, contraseñas en un log) se revisan en la ficha: lo que no debe salir de la máquina se deja fuera.
 
