@@ -35,6 +35,10 @@ flowchart TD
 Cada lunes a las 10:00 (hora de Madrid), el workflow `image-updates` usa `skopeo` para preguntar al registro por cada línea de [`images.yml`](../playbooks/group_vars/all/images.yml). Cada línea fija una imagen por digest (D6) y dice qué etiqueta sigue (`# track:`). Hay novedad en dos casos:
 - **Una versión mayor con la misma forma.** Si sigue `9.19`, le vale una `9.20`, pero no una `9.20-rc1` ni `latest`.
 - **Una etiqueta que se mueve**, como `pg18`, que ya apunta a otro digest.
+- **Una versión nueva dentro de su línea**, si la línea de `images.yml` lo dice: `# track: v1.108.21 line: v1.108`. Es para proyectos que mantienen varias líneas a la vez, como LiteLLM con su línea de soporte largo (LTS). Solo cuentan las de esa línea: `v1.108.22` sí, `v1.111.0` no.
+  - **Una línea más nueva no te manda correo:** sale como aviso (*notice*) en la ejecución y en su resumen («otra línea: solo aviso»). Para verlo, abre la última ejecución de `image-updates`.
+  - **Cambiar de línea es una decisión aparte:** cuando el proyecto anuncie una línea LTS nueva o el final de la tuya, se leen sus notas de versión y se pide el PR con la línea nueva en `# track:` y `line:`.
+  - **La línea es el principio de la versión, hasta un punto:** `v1.108` para `v1.108.21`. Si no, la ejecución se para con un error que lo dice.
 
 Si hay novedad, **el workflow falla y GitHub te manda un correo**. Solo lee: nunca cambia nada. Para mirarlo sin esperar al lunes: Actions → `image-updates` → **Run workflow**.
 
