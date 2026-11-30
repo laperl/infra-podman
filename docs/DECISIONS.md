@@ -699,3 +699,30 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **Lo que ya estaba instalado** (Firefly, su importador, pgAdmin, Postgres, las copias y los agentes) recibe su cuadro después de LiteLLM: [`ROADMAP.md`](ROADMAP.md).
 - **Aprobada por:** el operador, el 2026-11-30.
 - **SPEC:** 4.8. Cómo se hace: [`OBSERVABILITY.md`](OBSERVABILITY.md), apartado 4; [`services/ADD_APP.md`](services/ADD_APP.md), paso 13.
+
+### R66. LiteLLM: dos instancias, servidores de modelos por el puente de Docker y Postgres en el disco interno
+
+- **Decisión:** LiteLLM (fase 4) entra como cualquier aplicación (R48, R56), con las respuestas del operador a su ficha ([`services/litellm.md`](services/litellm.md)):
+  - **Dos instancias por frontera de confianza:** una local, solo con los modelos de la máquina y sin claves de terceros, para lo confidencial; otra externa, solo con proveedores externos, con modelos que se llaman `ext-…` y un filtro que bloquea datos personales antes de salir. Cada cliente recibe la URL y la clave de la instancia que puede usar. Desde la 4b, una clave virtual por cliente.
+  - **Los servidores de modelos** (`litellm_model_servers`: vLLM y el reconocimiento de voz, que corren en Docker fuera de la plataforma) publican también en la dirección del puente de Docker (`172.17.0.1`, un parámetro), y LiteLLM sale hacia ellos por su `egress`. Cada `apply` comprueba que responden: si no, avisa y sigue, y `check` lo marca. Tienen que pedir clave.
+  - **Los modelos, en el formato nativo de LiteLLM** en el inventario, sin `api_base` ni `api_key`: los pone el rol desde el servidor de modelos o la clave de proveedor.
+  - **Los secretos, en KeePassXC y como variables de entorno** (`Secret=…,type=env`): LiteLLM solo lee sus claves del entorno (excepción de SPEC 4.5).
+  - **Imagen de la línea LTS 1.108, por digest**, con aviso por línea (`# track: … line: v1.108`).
+  - **Interfaz web y documentación de la API, apagadas; modo sin conexión; telemetría apagada; registros en JSON, nivel `INFO`, sin prompts.**
+  - **Healthcheck con `/health/readiness`**, el que documenta LiteLLM para las sondas, con el Python de la imagen. No pregunta a los modelos.
+  - **Fase 4b:** un Postgres en el servidor principal, en su disco interno.
+- **Motivo:** la auditoría de la instalación anterior (2026-11-30) encontró la red del host, el puerto 4000 en todas las interfaces sin cortafuegos, secretos en un fichero de texto, una clave escrita en la configuración, imagen por etiqueta y sin `LogDriver`. El operador pidió que nada confidencial saliera sin preguntar, que todo lo importante fuera parametrizable y pensado para la seguridad, la robustez y la observabilidad, y que sirviera para varios OpenClaw y clientes.
+- **Por qué dos instancias:** lo habitual con LiteLLM es una pasarela y una clave por cliente con su lista de modelos, pero todo viene abierto por defecto y las claves necesitan base de datos. Separar por frontera de confianza da la garantía por estructura: un agente engañado no puede mandar datos fuera desde una instancia que no tiene a quién llamar. Cuesta un contenedor, una URL y un juego de secretos.
+- **Por qué avisar y no parar** si un servidor de modelos no responde: vLLM tarda minutos en cargar un modelo y LiteLLM funciona mientras tanto (la instancia externa, los demás modelos). Parar el despliegue por eso bloquearía cambios que no tienen nada que ver; una dirección mal escrita se ve igual en el aviso y en `check`.
+- **Lo que se acepta:**
+  - En el servidor principal la lista de `egress` no limita mientras tenga netavark 1.4 (Ubuntu 24.04): la instancia local podría salir a internet. La garantía, hasta Ubuntu 26.04, es que no tiene claves de terceros y el modo sin conexión.
+  - `172.17.0.1` lo alcanzan también los contenedores de Docker del servidor y los de la plataforma con salida; por eso los servidores de modelos piden clave.
+  - El filtro no detecta nombres de persona: lo confidencial va a la instancia local.
+  - En la 4b, la base de LiteLLM queda sin cifrar en un disco sin cifrar: guarda claves virtuales en hash y registros de gasto sin prompts. El operador lo decidió así (2026-11-30): el disco USB cifrado será para las copias, los modelos y lo que no se lee a cada rato. Cierra SPEC 7.2 para este caso.
+- **Descartado:**
+  - **La red del host**, como `vmagent` (R62): LiteLLM recibe contenido no fiable de los agentes y tiene historial de fallos de SSRF; vería todo lo que escucha en `127.0.0.1` del servidor, como VictoriaMetrics y su API de borrado.
+  - **Un programa intermedio en el host** (`systemd-socket-proxyd`): una pieza más para lo mismo.
+  - **Presidio** para anonimizar nombres: exige una imagen propia con los modelos de español y catalán, el idioma en cada llamada, y no garantiza encontrarlo todo ([`ROADMAP.md`](ROADMAP.md)).
+  - **El Postgres del portátil** para las claves virtuales: el servidor dependería de una máquina que no siempre está encendida (D8, R62).
+- **Aprobada por:** el operador, el 2026-11-30.
+- **SPEC:** 4.5 (secretos como variable), 6 (fase 4) y 7.2. Cómo se usa: [`services/litellm.md`](services/litellm.md).
