@@ -23,6 +23,7 @@ Volume={{ obs_store_metrics_dir }}:/storage:Z
 # Shared SELinux label (z), not private (Z): Ansible writes new dashboards while the container
 # runs and labels them itself (container_file_t, s0, tasks/install.yml). A private label is
 # set only when the container starts, so a new file would stay unreadable until a restart.
+# policy-exception: shared-label (R65)
 Volume={{ obs_store_dashboards_dir }}:/dashboards:ro,z
 # The arguments of /victoria-metrics-prod, the image's entrypoint.
 Exec=-storageDataPath=/storage -retentionPeriod={{ obs_store_metrics_retention }} -httpListenAddr=:8428 -vmui.customDashboardsPath=/dashboards

@@ -148,6 +148,33 @@
     - "{{ obs_store_logs_publish[0] }}"
   when: not ansible_check_mode
 
+# Asked to VictoriaMetrics itself, as /vmui does: a file it cannot read (SELinux, owner) or
+# does not accept makes it serve none, and the web shows its own dashboards without a word
+# (R65). Any cause shows up here, in the apply, and not later in the browser.
+- name: Ask VictoriaMetrics for the dashboards
+  ansible.builtin.uri:
+    url: "http://{{ obs_store_metrics_publish[0].split(':')[0] }}:{{ obs_store_metrics_publish[0].split(':')[1] }}/vmui/custom-dashboards"
+    return_content: true
+  register: obs_store_dashboards_served
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Require every dashboard to be served
+  vars:
+    obs_store_dashboards_expected: "{{ obs_store_dashboard_files | length + obs_store_dashboards_extra | length }}"
+  ansible.builtin.assert:
+    that:
+      - obs_store_dashboards_served.status == 200
+      - (obs_store_dashboards_served.content | from_json).dashboardsSettings | default([], true) | length
+        == obs_store_dashboards_expected | int
+    fail_msg: >-
+      VictoriaMetrics does not serve the {{ obs_store_dashboards_expected }} dashboard(s) installed
+      in {{ obs_store_dashboards_dir }}. It answered: {{ obs_store_dashboards_served.content
+      | default(obs_store_dashboards_served.msg | default('nothing')) | trim | truncate(300) }}.
+      docs/TROUBLESHOOTING.md, section 14.
+    quiet: true
+  when: not ansible_check_mode
+
 - name: Expose them through Tailscale
   ansible.builtin.include_role:
     name: tailscale_serve
