@@ -61,6 +61,9 @@
 
 # The dashboards (R65): a folder of the service user, mounted read-only. VictoriaMetrics reads
 # it on every request, so a changed dashboard needs no restart. Already checked in main.yml.
+# SELinux (Fedora): a new file gets the default label of its path (that of ~/.config), which
+# the container cannot read. So the folder and every file carry the label containers read,
+# shared (s0), the same the unit's ":z" sets. Without SELinux (Ubuntu) these are ignored.
 - name: Create the dashboards folder
   ansible.builtin.file:
     path: "{{ obs_store_dashboards_dir }}"
@@ -68,6 +71,8 @@
     owner: "{{ service_user }}"
     group: "{{ service_user }}"
     mode: "0700"
+    setype: container_file_t
+    selevel: s0
   become: true
 
 - name: Install the dashboards of the roles
@@ -77,6 +82,8 @@
     owner: "{{ service_user }}"
     group: "{{ service_user }}"
     mode: "0600"
+    setype: container_file_t
+    selevel: s0
   loop: "{{ obs_store_dashboard_files }}"
   become: true
 
@@ -87,6 +94,8 @@
     owner: "{{ service_user }}"
     group: "{{ service_user }}"
     mode: "0600"
+    setype: container_file_t
+    selevel: s0
   loop: "{{ obs_store_dashboards_extra }}"
   loop_control:
     label: "{{ item.name }}"

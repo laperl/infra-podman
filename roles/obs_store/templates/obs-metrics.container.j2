@@ -20,7 +20,10 @@ LogDriver=journald
 
 Volume={{ obs_store_metrics_dir }}:/storage:Z
 # The dashboards of the "Dashboards" tab of /vmui (R65): read-only, read on every request.
-Volume={{ obs_store_dashboards_dir }}:/dashboards:ro,Z
+# Shared SELinux label (z), not private (Z): Ansible writes new dashboards while the container
+# runs and labels them itself (container_file_t, s0, tasks/install.yml). A private label is
+# set only when the container starts, so a new file would stay unreadable until a restart.
+Volume={{ obs_store_dashboards_dir }}:/dashboards:ro,z
 # The arguments of /victoria-metrics-prod, the image's entrypoint.
 Exec=-storageDataPath=/storage -retentionPeriod={{ obs_store_metrics_retention }} -httpListenAddr=:8428 -vmui.customDashboardsPath=/dashboards
 # Its own internal network: no way out (R58). The ports are published from it.

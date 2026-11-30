@@ -692,6 +692,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - La propia documentación de VictoriaMetrics sitúa su web para explorar y diagnosticar una sola señal, y Grafana o Perses para los cuadros de mando. Estos son sencillos (filas de gráficas con sus consultas), sin variables ni alertas. Bastan para empezar; Grafana sigue aplazada (R62).
   - VictoriaLogs v1.54.0 no tiene cuadros predefinidos (comprobado en sus opciones): las vistas de logs son búsquedas escritas en cada página.
   - Lo que ve el cuadro depende de lo que la aplicación mida. Sin métricas propias, solo hay las de la máquina y la GPU, y los logs.
+  - **La carpeta de los cuadros lleva la etiqueta de SELinux compartida** (`:z`, `container_file_t`, `s0`), no la privada: Ansible escribe cuadros nuevos con el contenedor en marcha, y la privada solo se pone al arrancarlo ([`COMPATIBILITY.md`](COMPATIBILITY.md)). Otro contenedor podría leerlos; no son secretos.
 - **Descartado:**
   - **Grafana ahora:** otra pieza, con su base y sus usuarios, para una sola persona (R62).
   - **Cuadros hechos a mano en la web:** se pierden al mover el almacén y nadie los revisa.
