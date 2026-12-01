@@ -37,6 +37,14 @@ ansible-navigator --version
 
 Ansible no se instala en el portátil: corre dentro de la imagen de Ansible.
 
+**Tras actualizar Fedora a una versión que trae otro Python** (Fedora 45 pasó de 3.14 a 3.15), el entorno sigue apuntando a `/usr/bin/python3`, pero sus librerías están en la carpeta de la versión vieja, y `ansible-navigator` falla con `No module named 'ansible_navigator'`. Rehazlo con las mismas órdenes de arriba, guardando antes el viejo:
+
+```bash
+mv ~/.local/share/ansible-navigator ~/.local/share/ansible-navigator.old    # bórralo tú cuando el nuevo funcione
+```
+
+Las dependencias de `ansible-navigator==26.10.0` también tienen paquetes binarios para Python 3.15 (comprobado el 2026-12-01).
+
 ## 2. Acceso a la imagen de Ansible en GHCR
 
 La imagen es privada. Crea en GitHub un token **classic** con solo el permiso `read:packages` (Settings → Developer settings → Personal access tokens) y guárdalo en `infra-pro.kdbx`. GHCR solo admite tokens clásicos ([documentación de GitHub](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)). Ponle **caducidad** (por ejemplo, 90 días) en lugar de indefinida. La mejora está pendiente en `ROADMAP.md`. Luego:

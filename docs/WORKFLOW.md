@@ -91,7 +91,7 @@ En el portátil, en tu copia del repo, con KeePassXC desbloqueado. **El orden im
 ```bash
 git switch main && git pull                        # 1. trae el merge (y mira en Actions que lifecycle pasó en main)
 git log --oneline -1 --decorate                    # 2. tiene que salir (HEAD -> main, origin/main, ...) con el título del PR
-git tag --sort=-v:refname | head -3                # 3. último tag, para elegir el siguiente número
+git tag -n1 --sort=-v:refname | head -3            # 3. últimos tags con su descripción, para elegir el siguiente número
 git tag -s v0.2.0 -m "fase 1: Postgres"            # 4. cambia número y descripción
 git tag --points-at HEAD                           # 5. tiene que mostrar el tag que acabas de crear
 git verify-tag v0.2.0                              # 6. tiene que decir Good "git" signature
