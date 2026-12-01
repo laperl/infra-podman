@@ -1688,16 +1688,18 @@ jobs:
           python3 - <<'PY'
           import copy, yaml
           base = yaml.safe_load(open("tests/lifecycle/litellm-vars.yml"))["litellm_instances"]
-          def bad(name, change):
+          # Each file keeps only the instance it breaks: the other one, fine, would stop first
+          # at its missing secrets.
+          def bad(name, change, index=0):
               items = copy.deepcopy(base)
               change(items)
-              yaml.safe_dump({"litellm_instances": items}, open(f"{name}.yml", "w"))
+              yaml.safe_dump({"litellm_instances": [items[index]]}, open(f"{name}.yml", "w"))
           bad("local-out", lambda i: i[0]["networking"].update(egress=True))
           bad("local-ext", lambda i: i[0]["models"][0].update(model_name="ext-ci-model"))
-          bad("ext-name", lambda i: i[1]["models"][0].update(model_name="ci-ext"))
+          bad("ext-name", lambda i: i[1]["models"][0].update(model_name="ci-ext"), 1)
           bad("api-key", lambda i: i[0]["models"][0]["litellm_params"].update(api_key="sk-fictitious"))
           bad("server", lambda i: i[0]["models"][0].update(server="nowhere"))
-          bad("fixed", lambda i: i[1].update(general_settings_extra={"master_key": "sk-fictitious"}))
+          bad("fixed", lambda i: i[1].update(general_settings_extra={"master_key": "sk-fictitious"}), 1)
           PY
           for bad in local-out local-ext ext-name api-key server fixed; do
             if ansible-playbook -i "$INV" $LL -e @$bad.yml playbooks/litellm.yml --check > refusal.log 2>&1; then
