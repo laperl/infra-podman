@@ -2,7 +2,9 @@
 # What the operator would check by hand on the observability store (SPEC 4.8, R62), on the
 # runner as in DEV. Usage: check-obs_store.sh <step>
 #   running      both containers up, hardened, on 127.0.0.1 only, with the retention of the
-#                inventory and their data in the folder of the store
+#                inventory, their data in the folder of the store and the dashboard of the
+#                inventory served (R65)
+#   no-dashboard the dashboard is gone from /vmui and from its folder, after an apply without it
 #   write        one metric and one log line go in and can be read back
 #   kept         the metric and the log line of "write" are still there (after a restart)
 #   destroyed    container units gone, data folder kept (SPEC 4.2)
@@ -34,6 +36,8 @@ eventually() {
 }
 has_metric() { curl -fsS "$vm/api/v1/query?query=ci_obs_metric&nocache=1" | grep -q '"42"'; }
 has_log() { curl -fsS "$vl/select/logsql/query" --data-urlencode 'query=ci_obs_line' | grep -q 'ci_obs_line'; }
+# The list of the Dashboards tab of /vmui; null when the folder holds none.
+has_dashboard() { curl -fsS "$vm/vmui/custom-dashboards" | grep -q "\"title\":\"$1\""; }
 
 case ${1:?step} in
   running)
@@ -57,7 +61,9 @@ case ${1:?step} in
     # Their data is the folder of the store, owned by the service user.
     sudo test -d "$dir/metrics/data" || fail "no VictoriaMetrics data in $dir/metrics"
     [[ $(sudo stat -c %U "$dir/logs") == svc_runner ]] || fail "$dir/logs is not owned by svc_runner"
-    echo "ok: running, hardened, only on 127.0.0.1, retention 1y and 90d, data in $dir"
+    # The dashboard of the inventory (R65) is in the Dashboards tab of /vmui.
+    has_dashboard 'CI dashboard' || fail "the CI dashboard is not served: $(curl -sS "$vm/vmui/custom-dashboards")"
+    echo "ok: running, hardened, only on 127.0.0.1, retention 1y and 90d, data in $dir, its dashboard served"
     ;;
   write)
     # Two minutes in the past: VictoriaMetrics hides the last 30 s from queries
@@ -91,6 +97,13 @@ case ${1:?step} in
     sudo test -d "$dir/metrics/data" || fail "the metrics data is gone"
     sudo test -d "$dir/logs" || fail "the logs data is gone"
     echo "ok: containers gone, data kept in $dir"
+    ;;
+  no-dashboard)
+    folder=$home/.config/infra-podman/$metrics/dashboards
+    ! has_dashboard 'CI dashboard' || fail "the CI dashboard is still served"
+    sudo test -d "$folder" || fail "no dashboards folder $folder"
+    [[ -z $(sudo find "$folder" -name '*.json') ]] || fail "dashboards left in $folder: $(sudo ls "$folder")"
+    echo "ok: a dashboard no longer declared is gone"
     ;;
   *) fail "unknown step $1" ;;
 esac

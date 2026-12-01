@@ -158,7 +158,7 @@ Los mensajes salen en el aviso de escritorio y en `cat /var/lib/infra-podman/bac
 
 ## 9. SELinux (por comprobar en el portátil)
 
-Solo el portátil tiene SELinux. Cada volumen va marcado como privado de su contenedor (`:Z`), y otro contenedor no puede leerlo sin más.
+El portátil y la VM DEV (Fedora) tienen SELinux; el servidor principal y el CI (Ubuntu), no. Cada volumen va marcado como privado de su contenedor (`:Z`), y otro contenedor no puede leerlo sin más.
 
 | Lo que ves | Por qué | Qué hacer |
 | --- | --- | --- |
@@ -245,6 +245,7 @@ Cómo funciona: [`OBSERVABILITY.md`](OBSERVABILITY.md). Sus logs, en el servidor
 | `obs_store_encrypted is true, but … is not on an open encrypted device` | Has pedido el disco cifrado y la carpeta no está en él: el disco no está conectado, no se ha abierto o no está montado | `lsblk` y `findmnt <carpeta>`. Ábrelo y móntalo, y vuelve a aplicar. No se ha cambiado nada |
 | `victoriametrics_image and victorialogs_image pinned by digest …` | Un ajuste de `obs_store_*` no vale | El mensaje dice cuál; los valores válidos, en `roles/obs_store/defaults/main.yml` |
 | `Wait until both bases answer` falla tras un minuto | Una de las dos no arranca | Sus logs (arriba). Si dice que no puede escribir en `/storage`, la carpeta no es de `svc_runner`: `sudo ls -ld <carpeta>/metrics <carpeta>/logs` |
+| `VictoriaMetrics does not serve the … dashboard(s) installed …` | VictoriaMetrics no puede leer o no acepta uno de los cuadros, y entonces no sirve ninguno: la pestaña «Dashboards» enseña un error y vuelve a sus cuadros de serie. El mensaje trae su respuesta | Con `permission denied`: `sudo ls -laZ <carpeta de los cuadros>`. Todos los ficheros deben tener `container_file_t:s0` ([`COMPATIBILITY.md`](COMPATIBILITY.md), SELinux) y ser de `svc_runner`. Con otro error, el cuadro que dice: en `roles/<rol>/files/dashboards/` o en `obs_store_dashboards_extra` |
 | `tailscale serve already uses port 18010 …` | Ese puerto ya lo usa otra cosa en `tailscale serve` | Como en el apartado 8: libéralo o cambia el puerto en `obs_store_metrics_networking` (y `obs_store_logs_networking`) |
 | La web no carga desde el portátil | No llega por Tailscale | En el servidor principal: `sudo tailscale serve status` debe mostrar 18010 y 18011, y `curl -s http://127.0.0.1:18010/health` debe decir `OK` |
 | Quieres quitarlo sin perder los datos | — | `deploy.sh` aún no tiene opción para esto: escribe `obs_store_state: absent` en `group_vars/obs_store_hosts.yml` del repo de datos y `./deploy.sh apply obs-store --limit servidor`. Para los dos contenedores y deja la carpeta. Borrar la historia se hace a mano: es irreversible |

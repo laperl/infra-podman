@@ -43,6 +43,24 @@ obs_store_tailscale_serve: >-
   {{ ((obs_store_metrics_networking.inbound | default({})).tailscale_serve | default([]))
      + ((obs_store_logs_networking.inbound | default({})).tailscale_serve | default([])) }}
 
+# Dashboards (R65, docs/OBSERVABILITY.md, section 4): the "Dashboards" tab of the web interface
+# of VictoriaMetrics (/vmui). Every role may bring its own, as a file:
+# roles/<role>/files/dashboards/<role>.json; all of them are installed here, wherever their
+# application runs. Nothing to write in the inventory for them.
+obs_store_dashboard_files: "{{ (role_path ~ '/..') | role_dashboards }}"
+# Optional: your own dashboards, for what no role covers (the GPU, a view of several
+# applications). Data in your inventory, like any other variable (group_vars/obs_store_hosts.yml):
+# each one is the dashboard in YAML plus a name, installed as <name>.json. For example:
+#   obs_store_dashboards_extra:
+#     - name: gpu
+#       title: GPU
+#       rows:
+#         - title: Use
+#           panels:
+#             - {title: Memory used, unit: bytes, width: 12, expr: ["<a PromQL query>"]}
+# Every dashboard is checked before anything changes: one that does not load hides all of them.
+obs_store_dashboards_extra: []
+
 # Resource limits of each container (R46). Memory and CPU go through PodmanArgs=
 # (docs/COMPATIBILITY.md: no Memory= key in 4.9). Both size their caches from the memory limit.
 # Go starts a thread per CPU of the machine: the process limit leaves room for that.
@@ -62,6 +80,8 @@ obs_store_metrics_name: "{{ obs_store_name }}-metrics"
 obs_store_logs_name: "{{ obs_store_name }}-logs"
 obs_store_metrics_dir: "{{ obs_store_dir }}/metrics"
 obs_store_logs_dir: "{{ obs_store_dir }}/logs"
+# Configuration, not data: it lives with the service user, never on the data disk.
+obs_store_dashboards_dir: "{{ obs_store_home }}/.config/infra-podman/{{ obs_store_metrics_name }}/dashboards"
 
 # What quadlet_deploy installs, and what CI renders (scripts/render-quadlets.yml).
 obs_store_quadlet_units:

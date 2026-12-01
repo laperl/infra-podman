@@ -63,6 +63,14 @@ all:
         # No tailscale_serve: no Tailscale on the runner, as in DEV.
         obs_store_metrics_networking: {inbound: {publish: ["127.0.0.1:17010:8428"]}}
         obs_store_logs_networking: {inbound: {publish: ["127.0.0.1:17011:9428"]}}
+        # One dashboard of the operator's own (R65), as data, as his inventory would have it.
+        obs_store_dashboards_extra:
+          - name: ci
+            title: CI dashboard
+            rows:
+              - title: What check-obs_store.sh writes
+                panels:
+                  - {title: ci_obs_metric, description: The metric of the write step, width: 12, expr: [ci_obs_metric]}
     postgres_hosts:
       hosts:
         localhost: {}

@@ -1437,6 +1437,22 @@ jobs:
       - name: A metric and a log line go in and come out
         run: $CHECK write
 
+      # One file that does not load would hide every dashboard (R65): refused before any
+      # change. And a dashboard taken out of the inventory goes away from the store.
+      - name: A wrong dashboard is refused; one no longer declared goes away
+        run: |
+          if ansible-playbook -i "$INV" playbooks/obs-store.yml \
+              -e '{"obs_store_dashboards_extra": [{"name": "bad", "title": "No queries", "rows": [{"title": "Row", "panels": [{"title": "No expr"}]}]}]}' \
+              > dash-refusal.log 2>&1; then
+            echo "::error::a wrong dashboard was installed"; exit 1
+          fi
+          grep -q 'expr must be a list' dash-refusal.log || { cat dash-refusal.log; echo "::error::unexpected refusal"; exit 1; }
+          $CHECK running
+          tests/lifecycle/playbook.sh -i "$INV" playbooks/obs-store.yml -e '{"obs_store_dashboards_extra": []}' 2>&1 | tee -a all.log
+          $CHECK no-dashboard
+          tests/lifecycle/playbook.sh -i "$INV" playbooks/obs-store.yml 2>&1 | tee -a all.log
+          $CHECK running
+
       # The check playbook also reports the Firefly instances of the shared inventory as not
       # running: here only what it says of the store counts.
       - name: The manual (docs/OPERATIONS.md, section 4) sees it healthy; the check playbook, declared

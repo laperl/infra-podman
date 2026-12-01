@@ -147,7 +147,7 @@ tail -2 ~/.local/state/infra-podman/deploy.log
 ```
 
 Resultado esperado:
-- **`plan`:** una línea `vm: Ubuntu 24.04, podman version 4.9.3, connected as …` y `failed=0`.
+- **`plan`:** una línea `vm: Fedora 44, podman version 5.…, connected as …` (la versión exacta de Podman, la que tenga la VM) y `failed=0`.
 - **`secrets`:** `1 secret(s) readable from KeePassXC for dev`.
 - **Registro:** dos líneas acabadas en `ok`.
 

@@ -59,6 +59,69 @@
     - "{{ obs_store_metrics_dir }}"
     - "{{ obs_store_logs_dir }}"
 
+# The dashboards (R65): a folder of the service user, mounted read-only. VictoriaMetrics reads
+# it on every request, so a changed dashboard needs no restart. Already checked in main.yml.
+# SELinux (Fedora): a new file gets the default label of its path (that of ~/.config), which
+# the container cannot read. So the folder and every file carry the label containers read,
+# shared (s0), the same the unit's ":z" sets. Without SELinux (Ubuntu) these are ignored.
+- name: Create the dashboards folder
+  ansible.builtin.file:
+    path: "{{ obs_store_dashboards_dir }}"
+    state: directory
+    owner: "{{ service_user }}"
+    group: "{{ service_user }}"
+    mode: "0700"
+    setype: container_file_t
+    selevel: s0
+  become: true
+
+- name: Install the dashboards of the roles
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ obs_store_dashboards_dir }}/{{ item | basename }}"
+    owner: "{{ service_user }}"
+    group: "{{ service_user }}"
+    mode: "0600"
+    setype: container_file_t
+    selevel: s0
+  loop: "{{ obs_store_dashboard_files }}"
+  become: true
+
+- name: Install your own dashboards
+  ansible.builtin.copy:
+    content: "{{ item | own_dashboard_json }}"
+    dest: "{{ obs_store_dashboards_dir }}/{{ item.name }}.json"
+    owner: "{{ service_user }}"
+    group: "{{ service_user }}"
+    mode: "0600"
+    setype: container_file_t
+    selevel: s0
+  loop: "{{ obs_store_dashboards_extra }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+
+- name: Find the dashboards installed before
+  ansible.builtin.find:
+    paths: "{{ obs_store_dashboards_dir }}"
+    patterns: "*.json"
+  register: obs_store_dashboards_found
+  become: true
+  check_mode: false
+
+- name: Remove the dashboards no longer declared
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ obs_store_dashboards_found.files | map(attribute='path')
+       | reject('in', ((obs_store_dashboard_files | map('basename') | list)
+                       + (obs_store_dashboards_extra | map(attribute='name')
+                          | map('regex_replace', '$', '.json') | list))
+                      | map('regex_replace', '^', obs_store_dashboards_dir ~ '/') | list)
+       | list }}
+  become: true
+
 - name: Deploy with quadlet_deploy
   ansible.builtin.include_role:
     name: quadlet_deploy
@@ -83,6 +146,33 @@
   loop:
     - "{{ obs_store_metrics_publish[0] }}"
     - "{{ obs_store_logs_publish[0] }}"
+  when: not ansible_check_mode
+
+# Asked to VictoriaMetrics itself, as /vmui does: a file it cannot read (SELinux, owner) or
+# does not accept makes it serve none, and the web shows its own dashboards without a word
+# (R65). Any cause shows up here, in the apply, and not later in the browser.
+- name: Ask VictoriaMetrics for the dashboards
+  ansible.builtin.uri:
+    url: "http://{{ obs_store_metrics_publish[0].split(':')[0] }}:{{ obs_store_metrics_publish[0].split(':')[1] }}/vmui/custom-dashboards"
+    return_content: true
+  register: obs_store_dashboards_served
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Require every dashboard to be served
+  vars:
+    obs_store_dashboards_expected: "{{ obs_store_dashboard_files | length + obs_store_dashboards_extra | length }}"
+  ansible.builtin.assert:
+    that:
+      - obs_store_dashboards_served.status == 200
+      - (obs_store_dashboards_served.content | from_json).dashboardsSettings | default([], true) | length
+        == obs_store_dashboards_expected | int
+    fail_msg: >-
+      VictoriaMetrics does not serve the {{ obs_store_dashboards_expected }} dashboard(s) installed
+      in {{ obs_store_dashboards_dir }}. It answered: {{ obs_store_dashboards_served.content
+      | default(obs_store_dashboards_served.msg | default('nothing')) | trim | truncate(300) }}.
+      docs/TROUBLESHOOTING.md, section 14.
+    quiet: true
   when: not ansible_check_mode
 
 - name: Expose them through Tailscale

@@ -67,7 +67,7 @@ REQUIRED_PODMAN_ARGS = ("--memory", "--cpus")
 #   # policy-exception: <rule> (R<number>)
 # <rule> is one of the names below and R<number> must exist in docs/DECISIONS.md.
 HARDENING_RULES = ("no-new-privileges", "drop-capability", "host-network",
-                   "host-pid", "host-root", "label-disable")
+                   "host-pid", "host-root", "label-disable", "shared-label")
 EXCEPTION_RE = re.compile(r"^[#;]\s*policy-exception:\s*(\S+)\s+\(R(\d+)\)\s*$")
 DECISIONS = Path(__file__).resolve().parent.parent / "docs" / "DECISIONS.md"
 
@@ -199,6 +199,12 @@ def check_hardening(path: Path, values: dict[str, list[str]], allowed: set[str])
             or "--security-opt=label=disable" in flags):
         errors.append(f"{path}: turning off the SELinux label is forbidden, "
                       + hint.format(rule="label-disable"))
+    # A shared SELinux label (":z"): any container may read that folder, not only its own
+    # (R65, docs/COMPATIBILITY.md). The private one (":Z") is the rule.
+    if "shared-label" not in allowed and any(
+            "z" in v.split(":")[2].split(",") for v in values.get("Volume", []) if v.count(":") >= 2):
+        errors.append(f"{path}: a shared SELinux label (:z) is forbidden, use :Z, "
+                      + hint.format(rule="shared-label"))
     return errors
 
 
