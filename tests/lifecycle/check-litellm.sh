@@ -83,7 +83,7 @@ case $step in
       [[ $nets == "$name-egress-net " ]] || fail "$name networks: '$nets', expected only $name-egress-net"
       mount=$(inspect "$name" '{{range .Mounts}}{{if eq .Destination "/etc/litellm"}}{{.RW}}{{end}}{{end}}')
       [[ $mount == false ]] || fail "$name: /etc/litellm is not mounted read-only ('$mount')"
-      "$as" podman exec "$name" test -s /etc/litellm/config.yaml </dev/null || fail "$name has no config.yaml"
+      "$as" podman exec "$name" sh -c 'test -s /etc/litellm/config.yaml' </dev/null || fail "$name has no config.yaml"
       echo "::notice title=LiteLLM resources ($name)::$("$as" podman stats --no-stream --format '{{.MemUsage}} mem, {{.PIDs}} processes' "$name")"
     done
     ;;
@@ -173,7 +173,8 @@ case $step in
   restarted)
     before=${2:?the StartedAt of before}
     [[ $(inspect "$ci" '{{.State.StartedAt}}') != "$before" ]] || fail "a new config.yaml did not restart $ci"
-    "$as" podman exec "$ci" grep -q 'request_timeout: 300' /etc/litellm/config.yaml </dev/null \
+    "$as" podman exec "$ci" /app/.venv/bin/python -c \
+      "import sys; sys.exit('request_timeout: 300' not in open('/etc/litellm/config.yaml').read())" </dev/null \
       || fail "$ci does not see its new config.yaml"
     ;;
   report)
