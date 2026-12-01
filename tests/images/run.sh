@@ -98,6 +98,35 @@ expect "a v prefix, not mixed with tags without it" 1 \
   "::error title=New version of tool_image::example.org/tool v1.2.4 (images.yml tracks v1.2.3). Digest: $v2."
 images postgres docker.io/pgvector/pgvector "$pg" pg18 restic docker.io/restic/restic "$r1" 0.19.1
 
+# A line ("# track: v1.108.21 line: v1.108"), as LiteLLM keeps its LTS line beside newer ones:
+# only versions of the line fail the run; a newer line is a notice. v1.1080.0 is not v1.108.
+lt=$(publish ghcr.io/berriai/litellm v1.108.21 "$(idx l-10821)")
+for tag in v1.108.20 v1.109.0 v1.111.0 v1.111.0-rc.1 v1.1080.0 main-latest; do
+  publish ghcr.io/berriai/litellm "$tag" "$(idx "l-$tag")" >/dev/null
+done
+line_images() { printf -- '---\nlitellm_image: "ghcr.io/berriai/litellm@%s"  # track: %s line: %s\n' "$lt" "$1" "$2" >"$work/images.yml"; }
+line_images v1.108.21 v1.108
+expect "a line, up to date, with a newer line as a notice" 0 \
+  "ok: litellm_image is up to date (ghcr.io/berriai/litellm:v1.108.21, line v1.108)" \
+  "::notice title=Newer line of litellm_image::ghcr.io/berriai/litellm v1.1080.0 exists; images.yml follows only the line v1.108."
+if grep -qF "| \`litellm_image\` | | | \`v1.1080.0\`, otra línea: solo aviso |" "$work/summary"; then echo "ok: the summary shows the other line"; else echo "FAIL: summary of the other line"; failures=$((failures + 1)); fi
+rm "$REGISTRY/ghcr.io_berriai_litellm/v1.1080.0"
+lt2=$(publish ghcr.io/berriai/litellm v1.108.22 "$(idx l-10822)")
+expect "a new version in the line, not the newer line" 1 \
+  "::error title=New version of litellm_image in its line v1.108::ghcr.io/berriai/litellm v1.108.22 (images.yml tracks v1.108.21). Digest: $lt2." \
+  "::notice title=Newer line of litellm_image::ghcr.io/berriai/litellm v1.111.0 exists"
+rm "$REGISTRY/ghcr.io_berriai_litellm/v1.109.0" "$REGISTRY/ghcr.io_berriai_litellm/v1.111.0"
+out=$(GITHUB_STEP_SUMMARY=$work/summary "$script" "$work/images.yml" 2>&1) || true
+if grep -q 'Newer line' <<<"$out"; then echo "FAIL: a notice with no newer line"; failures=$((failures + 1)); else echo "ok: no notice when no line is newer"; fi
+rm "$REGISTRY/ghcr.io_berriai_litellm/v1.108.22"
+for bad in v1.10 v1.108.21.1 1.108 v1.108.; do
+  line_images v1.108.21 "$bad"
+  expect "a line that is not the start of the version ($bad)" 2 "line $bad must be the start of the tracked version"
+done
+line_images pg18 pg
+expect "a line on a moving tag" 2 "line pg must be the start of the tracked version"
+images postgres docker.io/pgvector/pgvector "$pg" pg18 restic docker.io/restic/restic "$r1" 0.19.1
+
 pg2=$(publish docker.io/pgvector/pgvector pg18 "$(idx pg-2)")
 expect "a moving tag with a new digest" 1 \
   "::error title=New image for postgres_image::docker.io/pgvector/pgvector:pg18 now points to $pg2 (images.yml pins $pg). Platforms: linux/amd64,linux/arm64"
@@ -120,7 +149,7 @@ images postgres docker.io/pgvector/pgvector "$pg" pg18
 SKOPEO=$work/missing expect "no skopeo" 2 "skopeo not found"
 
 # The real file: every image line has a track tag the script understands.
-n=$(grep -cE '^[a-z0-9_]+_image: "[^"@]+@sha256:[0-9a-f]{64}" +# track: [^ ]+$' "$(dirname "$script")/../playbooks/group_vars/all/images.yml")
+n=$(grep -cE '^[a-z0-9_]+_image: "[^"@]+@sha256:[0-9a-f]{64}" +# track: [^ ]+( line: [^ ]+)?$' "$(dirname "$script")/../playbooks/group_vars/all/images.yml")
 m=$(grep -cE '^[a-z0-9_]+_image:' "$(dirname "$script")/../playbooks/group_vars/all/images.yml")
 if [[ $n == "$m" && $n -gt 0 ]]; then echo "ok: images.yml has $n images, all with '# track:'"; else echo "FAIL: images.yml: $n of $m lines have '# track:'"; failures=$((failures + 1)); fi
 
