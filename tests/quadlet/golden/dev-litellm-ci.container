@@ -1,0 +1,95 @@
+# Ansible managed
+# Configuration: rendered-in-ci
+# (its hash: a new config.yaml changes this unit, so the container restarts with it.)
+[Unit]
+Description=LiteLLM ci (dev, local)
+
+[Container]
+ContainerName=dev-litellm-ci
+Image=ghcr.io/berriai/litellm@sha256:3feea1510aece7a1a867268a802559a800d3eaad56bd658fd4f917c15cac70e1
+Label=infra.env=dev
+Label=infra.app=litellm-ci
+Label=infra.component=app
+Label=infra.managed-by=infra-podman
+# Logs to the journal of the service user, whatever the default of Podman on the machine
+# (SPEC 4.8, R60).
+LogDriver=journald
+
+# Its config.yaml, written by Ansible before it starts; the folder, never the file alone
+# (docs/COMPATIBILITY.md). Read-only. A new one changes the hash above and restarts it.
+Volume=/home/svc_runner/.config/infra-podman/dev-litellm-ci:/etc/litellm:ro,Z
+
+# Its way out (R59), the only network with one: to its model servers (local) or to the
+# internet (external). And one internal network per pair, if any (docs/NETWORK.md). It is
+# published where the operator wrote in inbound.publish (R55).
+Network=dev-litellm-ci-egress-net.network
+PublishPort=127.0.0.1:17130:4000
+PublishPort=127.0.0.1:17135:4001
+
+# Its keys, as environment variables: LiteLLM reads them only from the environment
+# (os.environ/...), the exception of SPEC 4.5 (R66). The master key, the key of each model
+# server it uses and each provider key (docs/services/litellm.md, 5.4).
+Secret=dev-litellm-ci-master-key,type=env,target=LITELLM_MASTER_KEY
+Secret=dev-ci-server-api-key,type=env,target=LITELLM_SERVER_CI_SERVER_KEY
+
+# What the role fixes (docs/services/litellm.md, sections 4 and 5.3), each one in
+# https://docs.litellm.ai/docs/proxy/config_settings (environment variables):
+# no Admin UI and no API reference;
+Environment=DISABLE_ADMIN_UI=True
+Environment=NO_DOCS=True
+Environment=NO_REDOC=True
+Environment=NO_OPENAPI=True
+# nothing leaves on its own, such as the cost map from GitHub (only an environment
+# variable: https://docs.litellm.ai/docs/proxy/outbound_requests), and no usage telemetry
+# (https://docs.litellm.ai/docs/proxy/telemetry);
+Environment=LITELLM_OFFLINE_MODE=true
+Environment=LITELLM_TELEMETRY_DISABLED=true
+# no .env file read at start (https://docs.litellm.ai/docs/proxy/prod);
+Environment=LITELLM_MODE=PRODUCTION
+Environment=LITELLM_LOG=INFO
+# the running answers finish when it stops (StopTimeout below gives it a little more).
+Environment=GRACEFUL_SHUTDOWN_TIMEOUT=60
+# With a read-only root, what it writes goes to these folders in memory: the Admin UI and
+# its assets (off, but prepared at start), the caches and, with metrics, the files shared by
+# its processes (https://docs.litellm.ai/docs/proxy/prod, read-only file system;
+# https://docs.litellm.ai/docs/proxy/prometheus).
+Environment=LITELLM_UI_PATH=/var/litellm/ui
+Environment=LITELLM_ASSETS_PATH=/var/litellm/assets
+Environment=XDG_CACHE_HOME=/var/litellm/cache
+Environment=PROMETHEUS_MULTIPROC_DIR=/var/litellm/prometheus
+
+# The proxy with its configuration, on 4000, and its metrics in their own process on 4001.
+# The image's entrypoint passes these to litellm (https://docs.litellm.ai/docs/proxy/prometheus).
+Exec=--config /etc/litellm/config.yaml --port 4000 --num_workers 1 --prometheus_metrics_port 4001
+
+# GET /health/readiness: ready to serve, without calling any model; no authentication
+# (https://docs.litellm.ai/docs/proxy/health). A model server that is down does not make
+# LiteLLM unhealthy. The image has no curl or wget: its own Python asks.
+HealthCmd=/app/.venv/bin/python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:4000/health/readiness', timeout=5)"
+HealthInterval=30s
+HealthStartPeriod=120s
+HealthRetries=3
+HealthTimeout=10s
+
+# Hardening (SPEC 4.14): root inside the image is the service user on the machine; no
+# capabilities, no new privileges, read-only root with what it writes in memory.
+DropCapability=all
+NoNewPrivileges=true
+ReadOnly=true
+Tmpfs=/tmp
+Tmpfs=/var/litellm/ui
+Tmpfs=/var/litellm/assets
+Tmpfs=/var/litellm/cache
+Tmpfs=/var/litellm/prometheus
+# Resource limits (R46), the only place they are written (docs/COMPATIBILITY.md).
+PodmanArgs=--memory=4g --cpus=4
+PidsLimit=512
+# Quadlet 4.9 has no StopTimeout= key: what podman waits before it kills it.
+PodmanArgs=--stop-timeout=70
+
+[Service]
+Restart=on-failure
+TimeoutStopSec=90
+
+[Install]
+WantedBy=default.target

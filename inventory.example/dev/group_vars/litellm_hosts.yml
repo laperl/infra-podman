@@ -1,0 +1,63 @@
+---
+# EXAMPLE (SPEC 4.13). The real file is inventory/dev/group_vars/litellm_hosts.yml in the data
+# repository. LiteLLM on each machine of litellm_hosts (docs/services/litellm.md, R66), as
+# instances (docs/services/README.md): a local one, only with the model servers of the
+# machine and no keys of third parties, and an external one, only with external providers.
+# What an instance does not say comes from roles/litellm/defaults/main.yml. Order: base,
+# secrets (./deploy.sh secrets), then litellm.
+
+# The services of this machine that serve models and are not part of the platform (vLLM and
+# speech recognition, in Docker). Each one publishes also on the Docker bridge, and asks for
+# a key (docs/services/litellm.md, section 3). Its address: ip -4 addr show docker0
+litellm_model_servers:
+  - name: vllm-qwen            # the name its models give in server:
+    host: 172.17.0.1
+    port: 8001
+    secret: vllm-qwen-api-key  # its entry in infra_secrets
+    # path: /v1                # the base of its API (default /v1)
+  - name: stt
+    host: 172.17.0.1
+    port: 8090
+    secret: stt-api-key
+
+litellm_instances:
+  # Local: what must not leave the machine. No keys:, its models with server:.
+  - name: servidor               # ^[a-z0-9]{1,14}$; the role adds dev-litellm-
+    networking:
+      inbound:                   # 4000 the API, 4001 its metrics (container ports)
+        publish: ["127.0.0.1:17130:4000", "127.0.0.1:17135:4001"]
+        # tailscale_serve: [17130]   # the other machines of your tailnet reach it there
+      egress: ["172.17.0.1/32"]  # only its model servers; never true in a local instance
+    models:                      # LiteLLM's own format, never api_base or api_key
+      - model_name: qwen-fast
+        server: vllm-qwen
+        litellm_params:
+          model: "hosted_vllm//models/Qwen/example"
+          max_tokens: 400
+        model_info: {mode: chat, input_cost_per_token: 0.0, output_cost_per_token: 0.0}
+      - model_name: whisper-1
+        server: stt
+        litellm_params: {model: openai/whisper-1}
+        model_info: {mode: audio_transcription}
+    # log_level: INFO            # DEBUG, INFO, WARNING or ERROR; never prompts
+    # request_timeout: 600       # seconds
+    # graceful_shutdown: 60      # seconds for the running answers when it stops
+    # memory: 4g                 # resource limits (R46)
+    # cpus: "4"
+    # pids_limit: 512
+    # litellm_settings_extra: {} # any other option of LiteLLM, except what the role fixes
+
+  # External: information that may leave. Every model is called ext-..., with a key of keys:.
+  - name: servidorext
+    networking:
+      inbound:
+        publish: ["127.0.0.1:17131:4000", "127.0.0.1:17136:4001"]
+        # tailscale_serve: [17131]
+      egress: true               # the internet
+    keys:                        # environment variable: its entry in infra_secrets
+      OPENROUTER_API_KEY: litellm-servidorext-openrouter-key
+    guardrails: [personal-data]  # blocks personal data with a 400 before it leaves (section 4)
+    models:
+      - model_name: ext-deepseek-r1
+        key: OPENROUTER_API_KEY
+        litellm_params: {model: openrouter/deepseek/deepseek-r1}

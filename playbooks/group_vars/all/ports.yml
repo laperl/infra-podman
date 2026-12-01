@@ -17,3 +17,4 @@ infra_port_blocks:
   ff: 100          # Firefly III
   pgadmin: 110     # pgAdmin
   ffimport: 120    # Firefly III Data Importer
+  litellm: 130     # LiteLLM: x130 the first instance, x131 the second; x135, x136 their metrics

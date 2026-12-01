@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  author: laperl
+  description: LiteLLM gateway of AI models as rootless Quadlet containers, local and external instances (phase 4)
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.18"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+    - name: Fedora
+      versions:
+        - "44"
+dependencies: []

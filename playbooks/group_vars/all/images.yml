@@ -56,3 +56,10 @@ vmagent_image: "docker.io/victoriametrics/vmagent@sha256:cd0b125ac86821cbd6a020f
 # operator on 2026-11-29, linux/amd64 and linux/arm64 checked the same day.
 node_exporter_image: "quay.io/prometheus/node-exporter@sha256:011e2d12c5bff759b90804bda642664775d7b4b127bf5148539bb82d3f590bb7"  # track: v1.13.1
 fluentbit_image: "cr.fluentbit.io/fluent/fluent-bit@sha256:8db4e4fc1009fd6dabac7e6a3366ad006ca0c3a140ea938db79044d52964943d"  # track: 5.2.1
+
+# LiteLLM (phase 4, R66, docs/services/litellm.md). The LTS line 1.108: image-updates looks
+# only inside it, and a newer line is only a notice (docs/IMAGE_UPDATES.md, section 1).
+# Digest of the index computed by the operator on 2026-11-30 with skopeo inspect --raw |
+# sha256sum, with linux/amd64 and linux/arm64. In 2026 tags of this repository were published
+# with malware (section 4 of its page): only by digest.
+litellm_image: "ghcr.io/berriai/litellm@sha256:3feea1510aece7a1a867268a802559a800d3eaad56bd658fd4f917c15cac70e1"  # track: v1.108.21 line: v1.108
