@@ -15,7 +15,7 @@ El portátil hace dos papeles a la vez (R18):
 
 **Qué se despliega:**
 - en el portátil: el usuario de servicio, Postgres, Firefly III, pgAdmin 4, el Data Importer de Firefly y los backups;
-- en el servidor principal: el usuario de servicio y el servidor que guarda la copia de los backups;
+- en el servidor principal: el usuario de servicio, el servidor que guarda la copia de los backups, el almacén y los agentes de la observabilidad, y LiteLLM (fase 4);
 - en la VM DEV: lo mismo que en las dos máquinas juntas, para probar antes.
 
 
@@ -54,7 +54,9 @@ flowchart LR
     tsv["tailscale serve<br/>:18000"]
     subgraph gsvc["usuario svc_runner"]
       rs["prod-backup-server"]
+      ll["prod-litellm-…<br/>LiteLLM, local y externa"]
     end
+    vl["vLLM y voz<br/>en Docker, fuera de la plataforma"]
   end
 
   dev["VM DEV vm<br/>todo lo de dev en una máquina"]
@@ -82,6 +84,7 @@ flowchart LR
   repo -- "solo lectura" --> cp
   cp -- "Tailscale" --> tsv
   tsv --> rs
+  ll -- "local: puente de Docker, con clave" --> vl
   bk -. "estado" .-> nt
   cp -. "estado" .-> nt
 ```
@@ -96,7 +99,7 @@ Las flechas de puntos son lecturas locales, sin red. Firefly, pgAdmin y el Data 
 | **GitHub: tags firmados** | El control de producción: `deploy.sh` solo despliega en prod un tag firmado con tu clave (R4) | Tags del repo; la lista de claves de confianza, fuera de los repos: `~/.config/infra-podman/allowed_signers` | `deploy.sh`, que los comprueba con `git verify-tag` |
 | **GitHub: CI** | Prueba cada cambio antes del merge: `lint` (sintaxis, política de Quadlet, generador de Podman 4.9), `lifecycle` (despliega de verdad en una máquina de GitHub con Podman 4.9) y `ee-image` (construye la imagen de Ansible). Cada lunes, `image-updates` avisa por correo si hay una versión nueva de una imagen. Nunca toca tus máquinas ni KeePassXC | GitHub Actions, máquinas Ubuntu 24.04 sin SELinux | Con GitHub y GHCR; `image-updates` lee además Docker Hub |
 | **GHCR: imagen de Ansible** (`infra-podman-ee`) | Ansible, sus colecciones y `keepassxc-cli`, con las versiones fijadas | Paquete privado en GHCR; fijada por digest en `ansible-navigator.yml` | La publica `ee-image`; la descarga tu Podman con un token de solo lectura |
-| **Docker Hub** | Las imágenes de los servicios: `pgvector/pgvector`, `fireflyiii/core`, `dpage/pgadmin4`, `restic/restic`, `restic/rest-server`, `victoriametrics/victoria-metrics` y `victoriametrics/victoria-logs` | `docker.io`; fijadas por digest en `playbooks/group_vars/all/images.yml` | Las descarga `svc_runner` en cada máquina durante un `apply` |
+| **Docker Hub** | Las imágenes de los servicios: `pgvector/pgvector`, `fireflyiii/core`, `dpage/pgadmin4`, `restic/restic`, `restic/rest-server`, `victoriametrics/victoria-metrics` y `victoriametrics/victoria-logs`; la de LiteLLM viene de GHCR (`ghcr.io/berriai/litellm`) | `docker.io`; fijadas por digest en `playbooks/group_vars/all/images.yml` | Las descarga `svc_runner` en cada máquina durante un `apply` |
 | **Repo de datos** | Tu inventario: máquinas, instancias, superusuario, nombre de la instalación (`infra_site`), qué secretos hay. Sin contraseñas | `~/infra-podman-data`, solo en el portátil, en el volumen cifrado, sin GitHub. Commits firmados (R38) | `deploy.sh` lo lee y comprueba su firma en prod. Tras cada ejecución correcta deja una copia en `/var/lib/infra-podman/data-repo` para el backup |
 | **KeePassXC** | La copia maestra de los secretos (`infra-pro.kdbx`, y `infra-dev.kdbx` con valores falsos) y el agente SSH con tus claves de acceso y de firma | En el portátil, fuera de los repos. Grupo `<instalación>` (R42) | `deploy.sh secrets` lo lee con `keepassxc-cli`; `git` y SSH usan su agente |
 | **`deploy.sh`** | La única entrada: `plan`, `apply` y `secrets`. En prod exige tag firmado, código limpio, datos firmados y escribir `prod` | En la raíz del repo de código; configuración en `~/.config/infra-podman/deploy.conf`; registro en `~/.local/state/infra-podman/deploy.log` | Lanza el contenedor de Ansible y le pasa el inventario del repo de datos |
@@ -112,6 +115,7 @@ Las flechas de puntos son lecturas locales, sin red. Firefly, pgAdmin y el Data 
 | **Servidor de copias** (`prod-backup-server`) | rest-server de restic: recibe las copias y solo deja añadir, nunca borrar (R44). Pide usuario y contraseña; tope de 30 GB | Servidor principal; copias en el volumen `prod-backup-server-data`, carpeta `<instalación>/prod-laptop` | Solo escucha en `127.0.0.1`; le llega la copia a través de `tailscale serve`. En su propia red interna, `prod-backup-server-net`: sin salida a internet, a la red local ni al host (R58) |
 | **Almacén de la observabilidad** (`prod-obs-metrics`, `prod-obs-logs`) | VictoriaMetrics guarda las métricas (1 año) y VictoriaLogs los logs (90 días) de todas las máquinas. Cómo funciona: [`OBSERVABILITY.md`](OBSERVABILITY.md) (R62) | Servidor principal; datos en una carpeta (`obs_store_dir`), en el disco interno hasta que llegue el disco cifrado | Sin salida. Recibe por `tailscale serve`; no se conecta a nadie |
 | **Agentes de la observabilidad** (`prod-obs-node`, `prod-obs-agent`, `prod-obs-journal` y, con GPU, un temporizador) | Leen las métricas y el journal de la máquina y los envían al almacén; si no llega, los guardan y los envían después (R62) | Cada máquina de `obs_agent_hosts`; hoy, el servidor principal | Solo hacia el almacén |
+| **LiteLLM** (`prod-litellm-<instancia>`) | La pasarela de modelos de IA: una API compatible con la de OpenAI para los agentes y los clientes, según [`services/litellm.md`](services/litellm.md) (R66). Dos instancias: la local, solo con los modelos de la máquina y sin claves de terceros, y la externa, con proveedores de fuera y un filtro de datos personales. Siempre en marcha | Servidor principal; sin volúmenes en la fase 4a: su `config.yaml` lo escribe Ansible desde el inventario | La local sale solo hacia sus servidores de modelos (vLLM y la voz, en Docker) por el puente de Docker, `172.17.0.1`; la externa, a internet. Los clientes llegan por `tailscale serve` a su puerto, cada uno con la clave de su instancia |
 | **Aviso de escritorio** | Cada hora mira el resultado de las copias y te avisa si algo falla o es antiguo | Portátil, en **tu** usuario (`infra-podman-backup-notify.timer`) | Lee `/var/lib/infra-podman/backup-status/`; muestra la notificación con `notify-send` |
 | **Servidor principal** | Guarda la copia externa de los backups. Se trata como no fiable: solo recibe datos cifrados. vLLM corre aparte en Docker y Ansible no lo toca (SPEC 4.7) | Ubuntu 24.04 ARM64, Podman 4.9 | Con el portátil, solo por Tailscale |
 | **Tailscale** | La red privada entre tus máquinas. Nada se abre a internet (R25) | Portátil y servidor principal. La VM DEV no lo tiene | SSH del portátil al servidor principal, y la copia de los backups con `tailscale serve --tcp=18000` |
@@ -134,6 +138,7 @@ Todos siguen el plan de puertos: `17xxx` en DEV, `18xxx` en prod, y un bloque de
 | Servidor principal | `127.0.0.1:18010` y `127.0.0.1:18011` | `prod-obs-metrics` y `prod-obs-logs` (dentro, el 8428 y el 9428) | Solo `tailscale serve` y `vmagent` |
 | Cada máquina de `obs_agent_hosts` | `127.0.0.1:9100` y `127.0.0.1:8429` | `prod-obs-node` (`node_exporter`) y `prod-obs-agent` (`vmagent`), con la red del host (R62); también `127.0.0.1:2020`, la salud de `prod-obs-journal` (Fluent Bit) | Solo `vmagent`, en la misma máquina |
 | Servidor principal | `:18010` y `:18011` en la red de Tailscale | `tailscale serve --tcp` | Los agentes de cada máquina (fase 3a, siguiente PR) y tu navegador |
+| Servidor principal | `127.0.0.1:18130…` (API) y `127.0.0.1:18135…` (métricas), una pareja por instancia; las API también en la red de Tailscale con `tailscale serve` | `prod-litellm-<instancia>` (dentro, el 4000 y el 4001) | Los agentes y clientes, por Tailscale; las métricas, solo `vmagent` |
 | VM DEV | `:22` en la red de la VM | sshd | Ansible desde el portátil |
 | VM DEV | `127.0.0.1:<puerto>` de cada bloque: 17100… Firefly, 17110… pgAdmin, 17120… importador | `dev-ff-<instancia>` y las demás | Tú, a mano, en la VM |
 | VM DEV | `127.0.0.1:17000` (y `17010`, `17011` del almacén) | `dev-backup-server` | Tú, a mano. `dev-backup-copy` entra directo por la red del servidor (`Network=container:dev-backup-server`) |
@@ -189,6 +194,7 @@ flowchart TD
 | `firefly_importer` | Sí | No | Sí |
 | `backup` (copia diaria, envío y aviso) | Sí | No | Sí |
 | `backup-server` | No | Sí | Sí |
+| `litellm` | No | Sí | Sí |
 
 ### 6.2 Backups
 

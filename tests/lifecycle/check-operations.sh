@@ -11,6 +11,7 @@
 #   pgadmin         1, 4 pgAdmin 4, its instance ci: deployed and healthy (pgadmin job)
 #   firefly_importer 1, 4 the Data Importer, its instance ci: deployed and healthy
 #                   (firefly_importer job)
+#   litellm         1, 4 LiteLLM, its instance ci: deployed and healthy (litellm job)
 #   obs-store       4    the observability store looks healthy (obs-store job)
 #   obs-agent       4    the observability agents look healthy (obs-agent job)
 #   restore-local   5.1  a broken database restored under another name, checked, swapped
@@ -172,6 +173,18 @@ case $step in
     count_is healthy-obs-agent 'OK' 1
     count_is healthy-obs-agent 'ok' 1
     ;;
+  litellm)
+    export OPS_INSTANCE=ci OPS_PORT=17130
+    run deployed-litellm
+    expect deployed-litellm 'dev-litellm-ci'
+    expect deployed-litellm '\(healthy\)'
+    run healthy-litellm
+    count_is healthy-litellm 'active' 1
+    expect healthy-litellm '^sano$'
+    count_is healthy-litellm '4000/tcp -> 127.0.0.1:17130' 1
+    count_is healthy-litellm '4001/tcp -> 127.0.0.1:17135' 1
+    expect healthy-litellm '"status"'
+    ;;
   obs-store)
     run healthy-obs
     count_is healthy-obs 'active' 2
@@ -217,7 +230,7 @@ case $step in
     rm -rf "$work/data-lost"
     echo "::notice title=Lost laptop (5.4)::data repository recovered from the main server's volume with only the restic key"
     ;;
-  *) echo "usage: $0 deployed|status|run-now|healthy|firefly|pgadmin|firefly_importer|restore-local|restore-server|data-repo|lost-laptop" >&2; exit 2 ;;
+  *) echo "usage: $0 deployed|status|run-now|healthy|firefly|pgadmin|firefly_importer|litellm|restore-local|restore-server|data-repo|lost-laptop" >&2; exit 2 ;;
 esac
 rm -f "$work/key"
 echo "ok: $step"

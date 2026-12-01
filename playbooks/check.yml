@@ -48,6 +48,11 @@
     check_declared: >-
       {{ ['backup'] + (['obs'] if ('obs_store_hosts' in group_names or 'obs_agent_hosts' in group_names) else [])
          + (infra_apps | instance_ids(hostvars[inventory_hostname])) }}
+    # The services outside the platform that an application of this machine needs: the model
+    # servers of LiteLLM (R66, docs/services/litellm.md, section 3).
+    check_outside: >-
+      {{ (litellm_model_servers | default([]) | map('combine', {'app': 'litellm'}) | list)
+         if 'litellm_hosts' in group_names else [] }}
     # The Podman secrets the inventory installs on this machine (playbooks/secrets.yml).
     check_secrets: >-
       {%- set found = [] -%}
@@ -74,7 +79,7 @@
         XDG_RUNTIME_DIR: /run/user/{{ ansible_facts['getent_passwd'][service_user][1] }}
         MACHINE_REPORT_INPUT: >-
           {{ {'host': inventory_hostname, 'env': infra_env, 'declared': check_declared,
-              'secrets': check_secrets} | to_json }}
+              'secrets': check_secrets, 'outside': check_outside} | to_json }}
       become: true
       become_user: "{{ service_user }}"
       register: check_report

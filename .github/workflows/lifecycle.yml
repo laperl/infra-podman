@@ -1641,8 +1641,210 @@ jobs:
 
   # The one result to require, if main is ever protected: it fails when a job that had to
   # run failed or was cancelled; jobs skipped because the change does not touch them pass.
+  # LiteLLM (docs/services/litellm.md, R66): its own job. The local instance ci answers through a
+  # model server on the Docker bridge of the runner (LiteLLM itself, with mock_response), and the
+  # external ciext with its filter of personal data. What section 1 of its page marks to be
+  # checked here, and the done criterion of phase 4a (SPEC 6).
+  litellm:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'litellm')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      INV: tests/lifecycle/inventory.yml
+      LL: -e @tests/lifecycle/litellm-vars.yml
+      CHECK: tests/lifecycle/check-litellm.sh
+      AS: tests/lifecycle/as-svc.sh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Same reason as in the base job.
+      - name: Make the runner look like a normal server
+        run: sudo sed -i '/^XDG_/d' /etc/environment
+
+      - name: Install Podman 4.9 from Ubuntu 24.04; the Docker bridge is there, as on the main server
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq -o Acquire::Retries=5 podman
+          podman --version | grep -Eq ' 4\.9\.' || { echo "Expected Podman 4.9"; exit 1; }
+          ip -4 addr show docker0 | grep -q 'inet 172\.17\.0\.1/' || { echo "::error::no 172.17.0.1 on docker0"; exit 1; }
+
+      - name: Install pinned ansible-core
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet --requirement scripts/requirements-lint.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Service user
+        run: tests/lifecycle/playbook.sh -i "$INV" playbooks/base.yml > base.log
+
+      # R66: what crosses the boundary between the local and the external instance is refused
+      # before anything changes.
+      - name: Settings it does not take are refused
+        run: |
+          python3 - <<'PY'
+          import copy, yaml
+          base = yaml.safe_load(open("tests/lifecycle/litellm-vars.yml"))["litellm_instances"]
+          def bad(name, change):
+              items = copy.deepcopy(base)
+              change(items)
+              yaml.safe_dump({"litellm_instances": items}, open(f"{name}.yml", "w"))
+          bad("local-out", lambda i: i[0]["networking"].update(egress=True))
+          bad("local-ext", lambda i: i[0]["models"][0].update(model_name="ext-ci-model"))
+          bad("ext-name", lambda i: i[1]["models"][0].update(model_name="ci-ext"))
+          bad("api-key", lambda i: i[0]["models"][0]["litellm_params"].update(api_key="sk-fictitious"))
+          bad("server", lambda i: i[0]["models"][0].update(server="nowhere"))
+          bad("fixed", lambda i: i[1].update(general_settings_extra={"master_key": "sk-fictitious"}))
+          PY
+          for bad in local-out local-ext ext-name api-key server fixed; do
+            if ansible-playbook -i "$INV" $LL -e @$bad.yml playbooks/litellm.yml --check > refusal.log 2>&1; then
+              echo "::error::LiteLLM accepted $bad.yml"; exit 1
+            fi
+            grep -q 'of litellm_instances' refusal.log || { cat refusal.log; echo "::error::unexpected refusal of $bad.yml"; exit 1; }
+          done
+
+      - name: Plan before its secrets exist, expecting a clear refusal
+        run: |
+          if ansible-playbook -i "$INV" $LL playbooks/litellm.yml --check > refusal.log 2>&1; then
+            echo "::error::LiteLLM ran without its secrets"; exit 1
+          fi
+          grep -q 'Missing Podman secrets on localhost: dev-litellm-ci-master-key' refusal.log \
+            || { cat refusal.log; echo "::error::unexpected refusal"; exit 1; }
+
+      # Random, thrown away with the runner. The master keys start with sk- (section 4 of the
+      # page). The key of the model server goes twice: to ci, and to the model server itself.
+      - name: Create its secrets with random values
+        run: |
+          new() { v="$1$(openssl rand -hex 24)"; echo "::add-mask::$v"; echo "$v" >> "$RUNNER_TEMP/pw"; }
+          new sk-; printf '%s' "$v" | $AS podman secret create dev-litellm-ci-master-key -
+          printf 'Authorization: Bearer %s\n' "$v" > "$RUNNER_TEMP/ll-ci-auth"
+          new sk-; printf '%s' "$v" | $AS podman secret create dev-litellm-ciext-master-key -
+          printf 'Authorization: Bearer %s\n' "$v" > "$RUNNER_TEMP/ll-ciext-auth"
+          new sk-; printf '%s' "$v" | $AS podman secret create dev-ci-server-api-key -
+          printf '%s' "$v" | $AS podman secret create lifecycle-model-server-key -
+          new ''; printf '%s' "$v" | $AS podman secret create dev-litellm-ciext-ext-key -
+
+      # Not a unit of the platform: a container of this test, as vLLM is not one on the main
+      # server. Published on the Docker bridge, as section 3 of the page asks of vLLM.
+      - name: Start the model server
+        run: |
+          image=$(sed -n 's/^litellm_image: *"\([^"]*\)".*/\1/p' playbooks/group_vars/all/images.yml)
+          sudo install -d -m 755 /srv/lifecycle-model-server
+          sudo install -m 644 tests/lifecycle/litellm-fake-server.yaml /srv/lifecycle-model-server/config.yaml
+          $AS podman run -d --name lifecycle-model-server -p 172.17.0.1:18998:4000 \
+            --secret lifecycle-model-server-key,type=env,target=LITELLM_MASTER_KEY \
+            -e LITELLM_OFFLINE_MODE=true -v /srv/lifecycle-model-server:/etc/fake:ro \
+            "$image" --config /etc/fake/config.yaml --port 4000 >/dev/null
+          for _ in $(seq 60); do
+            curl -s -o /dev/null http://172.17.0.1:18998/health/liveliness && exit 0
+            sleep 3
+          done
+          $AS podman logs --tail 30 lifecycle-model-server
+          echo "::error::the model server did not start"; exit 1
+
+      - name: Plan, apply, apply again (zero changes), plan again (zero changes)
+        run: |
+          tests/lifecycle/playbook.sh -i "$INV" $LL playbooks/litellm.yml --check --diff 2>&1 | tee -a all.log
+          tests/lifecycle/playbook.sh -i "$INV" $LL playbooks/litellm.yml --diff 2>&1 | tee -a all.log
+          tests/lifecycle/playbook.sh -i "$INV" $LL playbooks/litellm.yml 2>&1 | tee second.log | tee -a all.log
+          grep -Eq 'changed=0 +unreachable=0 +failed=0' second.log || { echo "::error::the second apply changed something"; exit 1; }
+          tests/lifecycle/playbook.sh -i "$INV" $LL playbooks/litellm.yml --check 2>&1 | tee plan.log | tee -a all.log
+          grep -Eq 'changed=0 +unreachable=0 +failed=0' plan.log || { echo "::error::the plan after apply shows changes"; exit 1; }
+
+      - name: Running, healthy, only on its ports of 127.0.0.1
+        run: $CHECK running
+
+      - name: Hardened, read-only, with its limits, its stop timeout and only its way out
+        run: $CHECK standard
+
+      - name: Its keys as environment variables, never shown by podman inspect (SPEC 4.5)
+        run: $CHECK secrets
+
+      - name: No Admin UI, no API reference, offline mode and telemetry off
+        run: $CHECK closed
+
+      - name: "The done criterion (SPEC 6): LiteLLM itself serves the models of the inventory"
+        run: $CHECK models
+
+      - name: "End to end: the local instance through its model server, which asks for its key"
+        run: $CHECK chat
+
+      - name: "End to end: the external instance blocks personal data with a 400"
+        run: $CHECK filter
+
+      - name: Its metrics on their own port, without who calls; what its dashboard uses
+        run: $CHECK metrics
+
+      - name: Logs in JSON, without prompts
+        run: $CHECK logs
+
+      # A new config.yaml must reach the container: with SELinux a new file in a mounted folder
+      # is not readable until it restarts (docs/COMPATIBILITY.md). Here, by the hash in the unit.
+      - name: A new configuration restarts it
+        run: |
+          before=$($AS podman inspect dev-litellm-ci --format '{{.State.StartedAt}}')
+          python3 -c '
+          import yaml
+          v = yaml.safe_load(open("tests/lifecycle/litellm-vars.yml"))
+          v["litellm_instances"][0]["request_timeout"] = 300
+          yaml.safe_dump({"litellm_instances": v["litellm_instances"]}, open("timeout.yml", "w"))'
+          tests/lifecycle/playbook.sh -i "$INV" $LL -e @timeout.yml playbooks/litellm.yml 2>&1 | tee -a all.log
+          $CHECK restarted "$before"
+          $CHECK models
+
+      - name: "Monitoring: the check playbook reports it, and its model server answering"
+        run: |
+          tests/lifecycle/playbook.sh -i "$INV" $LL playbooks/check.yml > check.log 2>&1
+          $CHECK report check.log
+
+      - name: "Manual: deployed and healthy (docs/OPERATIONS.md, 1 and 4)"
+        run: tests/lifecycle/check-operations.sh litellm
+
+      # R66: a model server that does not answer is a warning on apply and a problem in check,
+      # never a stop; LiteLLM stays healthy.
+      - name: Its model server down, a warning and not a failure
+        run: |
+          $AS podman stop lifecycle-model-server >/dev/null
+          tests/lifecycle/playbook.sh -i "$INV" $LL playbooks/litellm.yml 2>&1 | tee down.log | tee -a all.log
+          grep -q 'WARNING: the model server ci-server' down.log || { echo "::error::no warning about the model server"; exit 1; }
+          $AS podman healthcheck run dev-litellm-ci
+          tests/lifecycle/playbook.sh -i "$INV" $LL playbooks/check.yml > check.log 2>&1
+          $CHECK report-down check.log
+
+      - name: Retire ci, keeping its configuration and secrets; ciext keeps serving
+        run: |
+          tests/lifecycle/playbook.sh -i "$INV" $LL -e litellm_retire=ci playbooks/litellm.yml 2>&1 | tee -a all.log
+          $CHECK retired
+
+      - name: Purge ci, its own secrets go and the key of the model server stays
+        run: |
+          tests/lifecycle/playbook.sh -i "$INV" $LL -e litellm_purge=ci playbooks/litellm.yml 2>&1 | tee -a all.log
+          $CHECK purged
+
+      - name: Remove all
+        run: |
+          tests/lifecycle/playbook.sh -i "$INV" $LL -e litellm_state=absent playbooks/litellm.yml 2>&1 | tee -a all.log
+          $CHECK destroyed
+
+      - name: The secrets never appear in the output or the journal (SPEC 4.5)
+        run: |
+          if grep -qF -f "$RUNNER_TEMP/pw" all.log; then echo "::error::a secret appears in the Ansible output"; exit 1; fi
+          if sudo journalctl --no-pager | grep -qF -f "$RUNNER_TEMP/pw"; then echo "::error::a secret appears in the journal"; exit 1; fi
+          echo "ok"
+
+      - name: Diagnose
+        if: failure()
+        run: |
+          tests/lifecycle/diagnose.sh
+          for c in dev-litellm-ci dev-litellm-ciext lifecycle-model-server; do
+            tests/lifecycle/as-svc.sh podman logs --tail 50 "$c" 2>&1 | sed "s/^/$c: /" || true
+          done
+
   lifecycle-ok:
-    needs: [changes, base, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent]
+    needs: [changes, base, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent, litellm]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

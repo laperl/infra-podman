@@ -178,5 +178,47 @@ class MachineReport(unittest.TestCase):
         self.assertIn("Esta máquina no tiene backup configurado", text)
 
 
+
+class Outside(unittest.TestCase):
+    """Services outside the platform that an application needs (the model servers of LiteLLM, R66)."""
+
+    def test_one_that_answers_is_listed(self):
+        data = copy.deepcopy(HEALTHY)
+        data["outside"] = [{"name": "vllm-qwen", "host": "172.17.0.1", "port": 8001, "app": "litellm", "answered": True}]
+        text, problems = report(data)
+        self.assertIn("vllm-qwen en 172.17.0.1:8001 (para litellm): responde", text)
+        self.assertEqual(problems, [p for p in report(HEALTHY)[1]])
+
+    def test_one_that_does_not_answer_is_a_problem(self):
+        data = copy.deepcopy(HEALTHY)
+        data["outside"] = [{"name": "stt", "host": "172.17.0.1", "port": 8090, "app": "litellm", "answered": False}]
+        text, problems = report(data)
+        self.assertIn("stt en 172.17.0.1:8090 (para litellm): NO RESPONDE", text)
+        self.assertIn("stt (172.17.0.1:8090) no responde: lo necesita litellm", problems)
+
+    def test_none_no_section(self):
+        self.assertNotIn("SERVICIOS DE FUERA", report(HEALTHY)[0])
+
+    def test_probe_counts_any_http_answer(self):
+        import http.server
+        import threading
+
+        class Unauthorized(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802  # the name http.server calls
+                self.send_response(401)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Unauthorized)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            found = machine_report.probe([{"name": "up", "host": "127.0.0.1", "port": server.server_port},
+                                          {"name": "down", "host": "127.0.0.1", "port": 1}])
+        finally:
+            server.shutdown()
+        self.assertEqual([s["answered"] for s in found], [True, False])
+
 if __name__ == "__main__":
     unittest.main()

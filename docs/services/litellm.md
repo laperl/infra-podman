@@ -193,6 +193,15 @@ Todos en KeePassXC, en el portátil. `./deploy.sh secrets` los lleva al servidor
 ## 6. Observabilidad
 
 - **Su cuadro de mando** (R65): `roles/litellm/files/dashboards/litellm.json`, en la pestaña «Dashboards» de `/vmui`. Peticiones, errores y tiempos por modelo y por instancia, con sus métricas.
+- **Sus métricas llegan al almacén** si las añades a `obs_agent_extra_targets` de la máquina ([`OBSERVABILITY.md`](../OBSERVABILITY.md), apartado 4), una por instancia, con el nombre de la instancia como `job`: el cuadro de mando separa por él.
+
+  ```yaml
+  obs_agent_extra_targets:
+    - {job: litellm-servidor, target: "127.0.0.1:18135"}
+    - {job: litellm-servidorext, target: "127.0.0.1:18136"}
+  ```
+
+  Después, `./deploy.sh apply obs-agent --limit servidor`. Las métricas no llevan quién llama (`prometheus_exclude_labels`), y su puerto no pide clave: por eso solo se publica en `127.0.0.1` y no va en `tailscale_serve`.
 - **La salud de cada modelo** se vigila ahí y con `check`, no con el healthcheck: si vLLM está cargando, LiteLLM sigue sano.
 - **Sus búsquedas de logs** en VictoriaLogs (`/select/vmui/`):
 
@@ -239,3 +248,29 @@ La unidad nueva no choca con la vieja: escucha en `127.0.0.1:18130` y `18131`; l
 - **La red del host:** apartado 3.
 - **Gestionar vLLM, el STT o ComfyUI desde Ansible:** corren en Docker, fuera de la plataforma (SPEC 8). Pasarlos a Quadlet es otra decisión.
 - **Anonimizar nombres de persona:** apartado 4.
+
+## 11. Instalar, comprobar y empezar de cero
+
+**El orden:**
+
+1. **En el servidor de modelos**, una vez: que publique también en el puente de Docker y pida clave (apartado 3).
+2. **En tu inventario** (`litellm_hosts.yml`): la máquina en el grupo `litellm_hosts`, `litellm_model_servers` y las instancias (apartado 5; ejemplo en `inventory.example/prod/group_vars/litellm_hosts.yml`).
+3. **Los secretos:** sus líneas en `infra_secrets`, sus entradas en KeePassXC ([`SECRETS_INVENTORY.md`](../SECRETS_INVENTORY.md)) y `./deploy.sh secrets --limit servidor`.
+4. **`./deploy.sh plan litellm --limit servidor`** y después **`apply`**. Ningún `apply` de LiteLLM corta otra aplicación.
+
+**Qué comprueba cada `apply`:**
+
+- que cada instancia pasa su comprobación de salud;
+- que LiteLLM sirve los modelos del inventario, preguntándoselo a él;
+- que cada servidor de modelos responde (si no, avisa y sigue).
+
+A mano: [`OPERATIONS.md`](../OPERATIONS.md), apartados 1 y 4, y `./deploy.sh plan check --limit servidor`, que debe acabar en `RESUMEN: todo correcto`.
+
+**Empezar de cero** con una instancia: no guarda datos en la fase 4a.
+
+1. `./deploy.sh apply litellm --limit servidor --purge <instancia>`. Borra su configuración, su red de salida y sus secretos propios (la clave maestra y las de sus proveedores). Las claves de los servidores de modelos se quedan, porque las comparten las instancias de la máquina.
+2. Vuelve a crear sus secretos (`./deploy.sh secrets --limit servidor`).
+3. `apply`.
+
+**Retirarla sin borrar nada:** `--retire <instancia>`. Se va el contenedor; su configuración y sus secretos se quedan.
+

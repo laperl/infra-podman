@@ -268,3 +268,21 @@ Cómo funcionan: [`OBSERVABILITY.md`](OBSERVABILITY.md). Sus logs: `sudo journal
 | No llegan logs | Fluent Bit no alcanza el almacén, o no puede leer el journal | `curl -s http://127.0.0.1:2020/api/v1/health`. Si no dice `ok`, sus logs (arriba). Si dicen que no puede abrir el journal: `getfacl /var/log/journal` debe mostrar `user:svc_runner:r-x`; si no, vuelve a aplicar |
 | La GPU no sale (`obs_gpu_up 0`) | `nvidia-smi` no respondió | `nvidia-smi` a mano; `systemctl status infra-podman-obs-gpu` |
 | El primer envío de logs tarda | La primera vez envía todo el journal de la máquina | Espera; `curl -s http://127.0.0.1:2020/api/v2/metrics/prometheus \| grep fluentbit_output_proc_records_total` muestra que avanza |
+
+## 16. LiteLLM
+
+Lo propio de LiteLLM está en [`services/litellm.md`](services/litellm.md). Sus logs, en el servidor principal: `sudo journalctl _SYSTEMD_USER_UNIT=prod-litellm-<instancia>.service -n 50` (en JSON, sin los prompts).
+
+| Lo que ves | Por qué | Qué hacer |
+| --- | --- | --- |
+| `Instance … of litellm_instances (roles/litellm/defaults/main.yml, docs/services/litellm.md, section 5): …` | Un ajuste de esa instancia no vale. El final del mensaje dice cuál: un modelo con `api_key` o `api_base` en el inventario, un `server:` que no está en `litellm_model_servers`, un modelo sin `ext-` en la instancia externa (o con `ext-` en la local), `egress: true` en la local, un servidor de modelos fuera de su `egress`… | Corrígelo como dice. La regla de fondo: lo local, solo con `server:` y sin `keys:`; lo externo, con `keys:` y modelos `ext-…` (R66) |
+| `… cannot set master_key: the role fixes it` | Un `*_settings_extra` intenta cambiar lo que fija el rol por seguridad | Quítalo. Lo que fija el rol: [`services/litellm.md`](services/litellm.md), 5.3 |
+| `Missing Podman secrets on …: prod-litellm-…` | Falta en la máquina la clave maestra, la de un servidor de modelos o la de un proveedor | Decláralo en `infra_secrets` con la instancia en `readers:`, crea su entrada en KeePassXC y `./deploy.sh secrets --limit servidor` ([`SECRETS_INVENTORY.md`](SECRETS_INVENTORY.md)) |
+| `prod-litellm-<instancia> did not pass its healthcheck in … s and has been STOPPED` | LiteLLM no llega a atender. Lo más habitual: un error en su `config.yaml` (una opción de `*_settings_extra` que la v1.108 no conoce) | Sus logs: el error de arranque sale en las primeras líneas. Su configuración, tal como la escribió el rol: `sudo cat ~svc_runner/.config/infra-podman/prod-litellm-<instancia>/config.yaml` |
+| `… is running, but it does not serve what the inventory says. Expected …; it answered …` | Arrancó, pero no sirve los modelos del inventario: un modelo que LiteLLM rechaza al cargar | Sus logs, buscando el nombre del modelo. Corrige el modelo en el inventario y aplica |
+| `WARNING: the model server … does not answer from …` | El servidor de modelos no responde en esa dirección: está parado, cargando el modelo (vLLM tarda minutos) o no publica en el puente de Docker | `docker ps`; `ip -4 addr show docker0` debe dar la dirección de `host:`; su `docker run` debe publicar también en ella ([`services/litellm.md`](services/litellm.md), apartado 3). LiteLLM ya está instalado: no hay que repetir nada cuando vuelva |
+| `plan check` dice `… no responde: lo necesita litellm` | Lo mismo, visto por `check` | Igual que la fila anterior |
+| Un cliente recibe `400` con `Content blocked: … pattern detected` | El filtro de datos personales de la instancia externa encontró algo (un IBAN, un DNI, un correo…). Es lo esperado | Quita el dato o usa el modelo local. Si es un falso positivo que se repite, ajusta `litellm_personal_data_patterns` |
+| Un cliente recibe `401` | Le falta la clave, o no es la de esa instancia: cada instancia tiene la suya | La clave maestra de esa instancia, de KeePassXC. La local y la externa no comparten clave |
+| Un modelo local responde `401` o `Unauthorized` en los logs | La clave de su servidor de modelos no coincide con la que él pide | Comprueba que la de KeePassXC es la del `--api-key` de vLLM; si la cambiaste, `--rotate` y `apply litellm` |
+| `Not in the inventory of …, left running as they are: litellm-<instancia>` | Has quitado la instancia del inventario y sigue en marcha | Vuelve a declararla y `./deploy.sh apply litellm --limit servidor --retire <instancia>` |

@@ -25,6 +25,7 @@ El día a día: qué hay en marcha, cómo van las copias, cómo lanzar algo a ma
 | `prod-backup-server` (recibe las copias) | Servidor principal | **Siempre** | systemd, al encender |
 | `prod-obs-metrics` y `prod-obs-logs` (el almacén de la observabilidad: VictoriaMetrics y VictoriaLogs, [`OBSERVABILITY.md`](OBSERVABILITY.md)) | Servidor principal | **Siempre** | systemd, al encender |
 | `prod-obs-node` (`node_exporter`), `prod-obs-agent` (`vmagent`), `prod-obs-journal` (Fluent Bit) y, del sistema, `infra-podman-obs-gpu.timer` si hay GPU (los agentes de la observabilidad) | Cada máquina de `obs_agent_hosts` (hoy, el servidor principal) | **Siempre** | systemd, al encender |
+| `prod-litellm-<instancia>` (LiteLLM, la pasarela de modelos: una local y otra externa, [`services/litellm.md`](services/litellm.md)) | Servidor principal | **Siempre** | systemd, al encender |
 
 Si el portátil estaba apagado a la hora de un temporizador, la tarea se hace al encenderlo. Además, en **tu** usuario del portátil, `infra-podman-backup-notify.timer` mira cada hora cómo van las copias y te avisa en el escritorio si algo falla. No es un contenedor.
 
@@ -69,6 +70,16 @@ svc podman port prod-ffimport-<instancia>                     # su puerto: 8080/
 ```
 
 Se abre desde su lanzador («Firefly Importer (<instancia>)») o en `http://127.0.0.1:<puerto>`. Cómo importar un extracto: su página, apartado 6.
+
+LiteLLM, en el servidor principal ([`services/litellm.md`](services/litellm.md)). Cada instancia, la local y la externa, con su contenedor y sus dos puertos:
+
+<!-- test: deployed-litellm -->
+```bash
+svc podman ps --filter label=infra.app=litellm-<instancia>   # en marcha, con (healthy)
+svc podman port prod-litellm-<instancia>                     # 4000/tcp, su API, y 4001/tcp, sus métricas, ambos en 127.0.0.1
+```
+
+Los clientes llegan por Tailscale, al puerto de su API (`tailscale serve`); en el propio servidor, en `http://127.0.0.1:<puerto>`.
 
 ## 2. Estado de los backups
 
@@ -228,6 +239,25 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18000/
 ```
 
 Tiene que salir `active` y `401`: el servidor responde y pide contraseña. Además, `sudo tailscale serve status` tiene que mostrar el puerto 18000.
+
+LiteLLM, en el servidor principal, cada instancia:
+
+<!-- test: healthy-litellm -->
+```bash
+svc systemctl --user is-active prod-litellm-<instancia>.service
+svc podman healthcheck run prod-litellm-<instancia> && echo sano
+svc podman port prod-litellm-<instancia>
+curl -s http://127.0.0.1:<puerto>/health/readiness; echo
+```
+
+| Orden | Lo que tiene que salir |
+| --- | --- |
+| `is-active` | `active` |
+| `healthcheck` | `sano`: atiende. No mira si los modelos responden |
+| `podman port` | Dos líneas, `4000/tcp -> 127.0.0.1:<puerto>` y la de sus métricas: solo se llega desde el servidor y, por `tailscale serve`, desde tu red de Tailscale |
+| `curl` | Un JSON con `"status"` |
+
+Si un modelo local no responde, el problema está en su servidor de modelos: `./deploy.sh plan check --limit servidor` lo dice en «SERVICIOS DE FUERA».
 
 El almacén de la observabilidad, también en el servidor principal:
 

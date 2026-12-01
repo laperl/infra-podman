@@ -22,4 +22,5 @@ LiteLLM, la pasarela de modelos de IA, en contenedores Quadlet sin root, **por i
 
 - `lint`: renderiza `litellm.container` y su red de salida, política y generador de Podman 4.9; la copia de referencia en `tests/quadlet/golden`.
 - `unit`: el contrato (`test_app_contract.py`) y `test_litellm.py` (rechazos, `config.yaml`, secretos y patrones de datos personales).
-- `lifecycle`: pendiente (tercer PR de `docs/services/ADD_APP.md`). Comprobará lo marcado con 🔍 en su página.
+- `lifecycle`, job `litellm` (`tests/lifecycle/check-litellm.sh`): las dos instancias contra un servidor de modelos falso (el propio LiteLLM con `mock_response`, en el puente de Docker del runner). Rechazos, plan, apply, reaplicar sin cambios, endurecimiento, secretos, interfaz cerrada, los modelos, de punta a punta, el filtro, métricas, logs sin prompts, reinicio por configuración nueva, `check`, el servidor de modelos caído, retirar, purgar y quitar.
+- El cuadro de mando, `files/dashboards/litellm.json`: lo valida `test_dashboards.py`, y `lifecycle` comprueba que cada métrica que usa existe.
