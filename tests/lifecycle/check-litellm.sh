@@ -169,14 +169,18 @@ case $step in
     ;;
   metrics)
     names=$(python3 -c 'import json,re,sys; d=json.load(open(sys.argv[1])); print(" ".join(sorted({n for r in d["rows"] for p in r["panels"] for e in p["expr"] for n in re.findall(r"litellm_[a-z_]+", e)})))' "$dashboard")
+    all=""
     for port in 17135 17136; do
       metrics=$(curl -fsS "http://127.0.0.1:$port/metrics") || fail "no metrics on $port"
-      for name in $names; do
-        grep -q "^$name" <<<"$metrics" || fail "its dashboard uses $name, and port $port does not serve it"
-      done
+      grep -q '^litellm_proxy_total_requests_metric_total' <<<"$metrics" || fail "port $port counts no request"
       for label in hashed_api_key api_key_alias user_email client_ip; do
         if grep -q "[{,]$label=" <<<"$metrics"; then fail "port $port serves the label $label"; fi
       done
+      all+=$metrics$'\n'
+    done
+    # A counter appears with its first event: the failures, on ciext (its filter said 400).
+    for name in $names; do
+      grep -q "^$name" <<<"$all" || fail "its dashboard uses $name, and no instance serves it"
     done
     ;;
   logs)
