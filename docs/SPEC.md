@@ -34,8 +34,8 @@ Eres el ingeniero que implementa esta plataforma para un operador único. Eres e
 
 | Rol | Equipo | Sistema | Podman | Notas |
 | --- | --- | --- | --- | --- |
-| Nodo de control y servicios personales (PRO) | Portátil, solo CPU, 16 GB RAM | Fedora Atomic Sway 44 | El de Fedora 44 (Podman 5). Podman 6 llega con Fedora 45 | Ejecuta Ansible y KeePassXC. Desde la versión 1.2 aloja también el Postgres principal y las aplicaciones personales, disponibles sin conexión (R18). Disco cifrado: **no volver a preguntar**. Aloja la VM DEV |
-| DEV | VM dentro del portátil | Fedora 44 x86_64 (no Atomic) | 5 (dnf) | Probar cada cambio antes de producción. El operador despliega a mano desde la rama del PR; opencode con IA local solo ejecuta pruebas. Sin credenciales de producción. No lleva la versión de Podman del servidor: Podman 4.9 lo prueba el CI (`lifecycle`, Ubuntu 24.04), R64 |
+| Nodo de control y servicios personales (PRO) | Portátil, solo CPU, 16 GB RAM | Fedora Atomic Sway 45 (desde el 2026-12-01) | El de Fedora 45 (Podman 6) | Ejecuta Ansible y KeePassXC. Desde la versión 1.2 aloja también el Postgres principal y las aplicaciones personales, disponibles sin conexión (R18). Disco cifrado: **no volver a preguntar**. Aloja la VM DEV |
+| DEV | VM dentro del portátil | Fedora 45 x86_64 (no Atomic, desde el 2026-12-02) | 6 (dnf) | Probar cada cambio antes de producción. El operador despliega a mano desde la rama del PR; opencode con IA local solo ejecuta pruebas. Sin credenciales de producción. No lleva la versión de Podman del servidor: Podman 4.9 lo prueba el CI (`lifecycle`, Ubuntu 24.04), R64 |
 | Servidor principal | Servidor ARM64 con GPU (CUDA 13) | Ubuntu 24.04, la versión de su fabricante | **4.9** | Docker con vLLM. Destino de las copias de backup (4.11). Se trata como **no fiable**: solo guarda datos cifrados en origen, salvo la observabilidad, que guarda en un disco cifrado (4.8, R62). Se queda en Ubuntu 24.04: es el único sistema que admite su fabricante |
 | Servidor opcional | x86 con GPU | Fedora Atomic Sway 44 | 5 (6 con Fedora 45) | Parado. Solo se usará si hace falta. El diseño no debe depender de él |
 

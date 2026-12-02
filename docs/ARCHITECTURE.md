@@ -11,7 +11,7 @@ El portátil hace dos papeles a la vez (R18):
 
 `main` es la instancia de Postgres de los ejemplos de esta página: la tuya se llama `prod-pg-<tu instancia>` ([`NAMING.md`](NAMING.md), apartado 3).
 
-**En qué se apoya:** Fedora Atomic Sway 44 con SELinux activo, Podman 5 sin root, el disco cifrado y KeePassXC con su agente SSH.
+**En qué se apoya:** Fedora Atomic Sway 45 con SELinux activo, Podman 6 sin root, el disco cifrado y KeePassXC con su agente SSH.
 
 **Qué se despliega:**
 - en el portátil: el usuario de servicio, Postgres, Firefly III, pgAdmin 4, el Data Importer de Firefly y los backups;

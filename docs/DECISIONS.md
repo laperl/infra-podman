@@ -674,6 +674,8 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 
 ### R64. La VM DEV es Fedora 44 (sustituye a R1)
 
+> **Al día** (2026-12-02): DEV pasó a Fedora 45 x86_64, con Podman 6.2.1 (dnf). El portátil, a Fedora Atomic Sway 45 el 2026-12-01. El resto de la decisión no cambia: Podman 4.9 lo sigue probando el CI. Lo que trajo Podman 6: [`COMPATIBILITY.md`](COMPATIBILITY.md), «Podman 6».
+
 - **Decisión:** la VM DEV es Fedora 44 x86_64, no Atomic, con Podman 5 instalado con `dnf`. Es lo que tiene la máquina; R1 decía Ubuntu Server 24.04 con Podman 4.9, y no era así.
 - **Motivo:** el operador lo confirmó el 2026-11-29: «Ubuntu con Podman 4.9 es solo mi servidor». Se descubrió porque el agente de la observabilidad, que entonces solo aceptaba Ubuntu, se paró en `vmiadev` (R62).
 - **Lo que cambia:** DEV ya no prueba la versión de Podman del servidor principal. Lo que solo falla en Podman 4.9 lo detecta el CI: los jobs de `lifecycle` corren en Ubuntu 24.04 con Podman 4.9, y `tests/quadlet` valida con el generador de 4.9. DEV prueba lo demás, y además Fedora con SELinux, como el portátil.
