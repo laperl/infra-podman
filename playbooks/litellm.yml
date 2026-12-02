@@ -65,8 +65,10 @@
           - label=infra.component=app
           - --filter
           - label=infra.managed-by=infra-podman
+          # JSON, not a Go template: Podman 6 gives .Labels to templates as a list, and
+          # Podman 4.9 has no .Label; in JSON, Labels is a map in both (docs/COMPATIBILITY.md).
           - --format
-          - '{% raw %}{{ index .Labels "infra.app" }}{% endraw %}'
+          - json
       environment: "{{ service_user_env }}"
       become: true
       become_user: "{{ service_user }}"
@@ -83,5 +85,6 @@
       when: litellm_undeclared | length > 0
       vars:
         litellm_undeclared: >-
-          {{ litellm_found.stdout_lines | select('match', '^litellm-') | reject('in', litellm_instances
+          {{ (litellm_found.stdout | from_json | map(attribute='Labels') | map('dict2items') | flatten(levels=1)
+             | selectattr('key', 'eq', 'infra.app') | map(attribute='value')) | select('match', '^litellm-') | reject('in', litellm_instances
              | map(attribute='name') | map('regex_replace', '^', 'litellm-') | list) | list }}
