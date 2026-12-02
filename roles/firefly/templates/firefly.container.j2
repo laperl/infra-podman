@@ -38,10 +38,10 @@ PublishPort={{ firefly_published }}
 
 # Secrets as files (SPEC 4.5), read by the image through the *_FILE variables. The
 # image runs as www-data (uid 33), which must be able to read them.
-Secret={{ firefly_app_key_secret }},type=mount,target=/run/secrets/app-key,uid=33,gid=33,mode=0400
-Secret={{ firefly_db_secret }},type=mount,target=/run/secrets/db-password,uid=33,gid=33,mode=0400
-Environment=APP_KEY_FILE=/run/secrets/app-key
-Environment=DB_PASSWORD_FILE=/run/secrets/db-password
+Secret={{ firefly_app_key_secret }},type=mount,target=/etc/secrets/app-key,uid=33,gid=33,mode=0400
+Secret={{ firefly_db_secret }},type=mount,target=/etc/secrets/db-password,uid=33,gid=33,mode=0400
+Environment=APP_KEY_FILE=/etc/secrets/app-key
+Environment=DB_PASSWORD_FILE=/etc/secrets/db-password
 
 # The image's variables, as documented in Firefly's .env.example (v6.7.9).
 Environment=APP_ENV=production

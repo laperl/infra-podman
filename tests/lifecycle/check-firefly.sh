@@ -113,8 +113,8 @@ case $step in
       || fail "the attachments volume is not mounted"
     env=$(inspect '{{range .Config.Env}}{{println .}}{{end}}')
     if grep -Eq '^(APP_KEY|DB_PASSWORD)=' <<<"$env"; then fail "a secret is in the environment, not in a file"; fi
-    grep -qx 'DB_PASSWORD_FILE=/run/secrets/db-password' <<<"$env" || fail "DB_PASSWORD_FILE is not set"
-    [[ $(in_ff 'stat -c %U:%a /run/secrets/db-password') == www-data:400 ]] || fail "the secret file is not www-data, 0400"
+    grep -qx 'DB_PASSWORD_FILE=/etc/secrets/db-password' <<<"$env" || fail "DB_PASSWORD_FILE is not set"
+    [[ $(in_ff 'stat -c %U:%a /etc/secrets/db-password') == www-data:400 ]] || fail "the secret file is not www-data, 0400"
     tz=UTC
     [[ $instance == casa ]] && tz=Europe/Madrid
     grep -qx "TZ=$tz" <<<"$env" || fail "TZ is not the one of the inventory ($tz)"

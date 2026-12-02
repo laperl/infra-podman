@@ -126,7 +126,7 @@ El portátil y DEV pasaron a Fedora 45 el 2026-12-01 y 2026-12-02: **Podman 6.2.
 | Cambio en Podman 6 | ¿Afecta? | Qué se hace |
 | --- | --- | --- |
 | `podman ps --format` da `.Labels` como lista de `clave=valor`, no como mapa: `{{ index .Labels "x" }}` falla con `cannot index slice/array with type string`. `{{ .Label "x" }}` sí va en 5 y 6, pero no existe en 4.9 | **Sí**: la tarea «Read the … instances running on this machine» de `postgres.yml`, `firefly.yml`, `firefly_importer.yml` y `pgadmin.yml` | `--format json` y se leen las etiquetas en Ansible: en JSON, `Labels` es un mapa en 4.9 y en 6 (comprobado en las dos). **Regla: nunca `.Labels` en una plantilla Go; JSON o `podman inspect … .Config.Labels`** |
-| Secretos montados con la raíz en solo lectura (crun 1.31) | **Sí** | `target=/etc/secrets/<nombre>` (PR #85) |
+| Secretos montados con la raíz en solo lectura (crun 1.31) | **Sí** | `target=/etc/secrets/<nombre>` (R67, apartado siguiente) |
 | Python 3.15 en la máquina (Fedora 45): ansible-core 2.21 no funciona | **Sí**, en DEV | ansible-core 2.22 en la imagen de Ansible (PR #86) |
 | El aislamiento de redes (`isolate`) pasa a estar activado por defecto | No | Todas las redes del repo lo ponen explícito (`Options=isolate=true`) |
 | `label!=` combina con AND; `podman volume ls` combina varios filtros con AND | No | No se usa `label!=`; `volume ls` se usa con un solo filtro |
@@ -138,6 +138,33 @@ El portátil y DEV pasaron a Fedora 45 el 2026-12-01 y 2026-12-02: **Podman 6.2.
 **Plantillas de `--format` comprobadas en DEV con Podman 6.2.1** (2026-12-02), las mismas que en 4.9: `ps {{.Names}}`, `info {{.Host.NetworkBackendInfo.Version}}` y `{{.Host.Security.Rootless}}`, `network ls --format json` y `{{.Name}}`, `container inspect {{.State.Running}} {{.Image}}`, `image inspect {{.Id}}`, `secret ls {{.Name}}`, `secret inspect {{len .SecretData}}`, `inspect {{.HostConfig.NetworkMode}}`, y en JSON de `ps` (`Names` lista, `Ports` puede ser `null`) y de `volume ls` (`Labels` mapa). Todas dan lo mismo que en 4.9.
 
 **Visto y pendiente:** `podman inspect` del contenedor de Postgres avisa `Could not find mount at destination "/var/run/postgresql"`: en la imagen `/var/run` es un enlace a `/run`. Es un aviso por la salida de errores y no cambia el resultado.
+
+## Secretos montados con la raíz en solo lectura (Podman 6, crun 1.31, R67)
+
+- **El fallo:** con `ReadOnly=true`, Podman monta su propia carpeta de secretos **en solo lectura** sobre `/run/secrets`. Desde crun 1.31 el runtime ya no crea puntos de montaje dentro de un montaje de solo lectura (runc ya se comportaba así), y un secreto con `target=/run/secrets/<x>` deja el contenedor sin arrancar:
+
+  ```
+  Error: crun: open `…/merged/run/secrets/<x>`: No such file or directory: OCI runtime attempted to invoke a command that was not found
+  ```
+
+  Código 127. No es que falte el secreto ni el programa: el contenedor no llega a arrancar. Un `target` relativo, o ninguno, acaba también en `/run/secrets` y falla igual.
+- **Dónde pasó:** el portátil al pasar a Fedora 45 (Podman 6.2.1, crun 1.31), el 2026-12-01. Postgres, pgAdmin, el backup y la copia al servidor dejaron de arrancar; Firefly, con ellos.
+- **Upstream:** [podman#30301](https://github.com/podman-container-tools/podman/issues/30301), [crun#2480](https://github.com/containers/crun/issues/2480). El arreglo de Podman ([podman#30265](https://github.com/podman-container-tools/podman/pull/30265), llevado a 6.2.1 y 5.8) no basta aquí: con Podman 6.2.1 un `target` absoluto bajo `/run/secrets` sigue fallando (prueba A de abajo).
+- **La regla:** todo secreto montado como fichero va en **`target=/etc/secrets/<nombre>`**, nunca bajo `/run` ni `/var/run` (en muchas imágenes es un enlace a `/run`). `/etc/secrets` no tiene que existir en la imagen: el runtime crea la carpeta antes de poner la raíz en solo lectura. Lo exige `scripts/quadlet_policy.py`. Kubernetes y OpenShift usan `/etc/<nombre>` en sus ejemplos de secretos montados.
+- **Pruebas del operador en el portátil** (2026-12-02, Fedora 45, Podman 6.2.1, crun 1.31, sin root, imagen de restic de `images.yml`; `0` = arranca y lee el secreto):
+
+  | Prueba | Resultado |
+  | --- | --- |
+  | A. `--read-only` + `target=/run/secrets/x` | 127 |
+  | B. Igual con `--read-only-tmpfs=false` | 127 |
+  | C. `--read-only` + `target=/secrets/x` | 0 |
+  | D. Sin `--read-only` + `target=/run/secrets/x` | 0 |
+  | E. `--read-only` + `target=/etc/secrets/x` | 0 |
+  | F. Igual con `--read-only-tmpfs=false` (no depende del tmpfs de `/run`) | 0 |
+  | G. `--read-only` + `--tmpfs /run/secrets` + `target=/run/secrets/x` | 0 |
+  | T1/T2. Postgres de `images.yml` con el endurecimiento de su plantilla: `/run/secrets` → 127; `/secrets` → arranca y acepta conexiones | |
+
+  No se probó con runc (no está instalado en el portátil). G también funciona, pero se descartó: depende de cómo combine Podman su montaje de `/run/secrets` con un tmpfs propio, y deja una carpeta escribible junto a los secretos.
 
 ## Versiones más nuevas
 

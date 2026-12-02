@@ -71,6 +71,13 @@ HARDENING_RULES = ("no-new-privileges", "drop-capability", "host-network",
 EXCEPTION_RE = re.compile(r"^[#;]\s*policy-exception:\s*(\S+)\s+\(R(\d+)\)\s*$")
 DECISIONS = Path(__file__).resolve().parent.parent / "docs" / "DECISIONS.md"
 
+# R67, docs/COMPATIBILITY.md: a secret mounted as a file goes to /etc/secrets/<name>.
+# With a read-only root, Podman mounts its own /run/secrets read-only, and crun >= 1.31
+# (like runc) cannot create the secret's mount point inside it: the container does not
+# start (exit code 127). A relative target, or none, also ends up in /run/secrets.
+SECRET_DIR = "/etc/secrets/"
+SECRET_TARGET_RE = re.compile(r"^/etc/secrets/[A-Za-z0-9._-]+$")
+
 
 def labels_from(value: str) -> dict[str, str]:
     """Parse one Label= value: one or more key=value pairs, optionally quoted."""
@@ -208,6 +215,21 @@ def check_hardening(path: Path, values: dict[str, list[str]], allowed: set[str])
     return errors
 
 
+def check_secrets(path: Path, values: dict[str, list[str]]) -> list[str]:
+    """R67: every secret mounted as a file has target=/etc/secrets/<name>."""
+    errors: list[str] = []
+    for value in values.get("Secret", []):
+        options = dict(item.partition("=")[::2] for item in value.split(",")[1:])
+        if options.get("type", "mount") != "mount":
+            continue
+        target = options.get("target", "")
+        if not SECRET_TARGET_RE.match(target) or ".." in target:
+            errors.append(f"{path}: Secret={value} must have target={SECRET_DIR}<name>: under "
+                          "/run/secrets a read-only container does not start with crun >= 1.31 "
+                          "or runc (docs/COMPATIBILITY.md, R67)")
+    return errors
+
+
 def check_network(path: Path, values: dict[str, list[str]], labels: dict[str, str]) -> list[str]:
     """R59: a network is internal, or it is the one way out of a container, written as such.
 
@@ -300,7 +322,7 @@ def check_file(path: Path) -> list[str]:
                           "journal of its service user, whatever Podman's default (SPEC 4.8, R60)")
         errors += check_exposure_and_limits(path, values)
         allowed, exception_errors = policy_exceptions(path, text)
-        errors += exception_errors + check_hardening(path, values, allowed)
+        errors += exception_errors + check_hardening(path, values, allowed) + check_secrets(path, values)
     if path.suffix == ".network":
         errors += check_network(path, values, labels)
     return errors + check_names_and_labels(path, keys, labels)

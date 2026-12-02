@@ -15,7 +15,7 @@ LogDriver=journald
 Network={{ infra_env }}-demo-db-net.network
 Volume={{ infra_env }}-demo-data.volume:/data:Z
 PublishPort=127.0.0.1:{{ demo_port }}:8080
-Secret=demo_password,type=mount,target=/run/secrets/demo_password,mode=0400
+Secret=demo_password,type=mount,target=/etc/secrets/demo_password,mode=0400
 NoNewPrivileges=true
 DropCapability=ALL
 PodmanArgs=--memory=512m --cpus=1

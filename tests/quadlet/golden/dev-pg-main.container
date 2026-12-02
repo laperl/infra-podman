@@ -25,8 +25,8 @@ Volume=/home/svc_runner/.config/infra-podman/dev-pg-main:/etc/postgresql:ro,Z
 Environment=POSTGRES_USER=ci_admin
 Environment=POSTGRES_DB=postgres
 Environment="POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C.UTF-8 --locale-provider=builtin --builtin-locale=C.UTF-8 --data-checksums"
-Secret=dev-pg-main-superuser-password,type=mount,target=/run/secrets/postgres-password,mode=0400
-Environment=POSTGRES_PASSWORD_FILE=/run/secrets/postgres-password
+Secret=dev-pg-main-superuser-password,type=mount,target=/etc/secrets/postgres-password,mode=0400
+Environment=POSTGRES_PASSWORD_FILE=/etc/secrets/postgres-password
 
 # The image's command, plus our pg_hba.conf and the time zone on every start.
 Exec=postgres -c hba_file=/etc/postgresql/pg_hba.conf -c timezone=UTC -c log_timezone=UTC

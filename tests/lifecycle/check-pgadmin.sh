@@ -84,9 +84,9 @@ case $step in
       || fail "its volume is not mounted on /var/lib/pgadmin"
     env=$(inspect '{{range .Config.Env}}{{println .}}{{end}}')
     if grep -q '^PGADMIN_DEFAULT_PASSWORD=' <<<"$env"; then fail "the password is in the environment, not in a file"; fi
-    grep -qx 'PGADMIN_DEFAULT_PASSWORD_FILE=/run/secrets/login-password' <<<"$env" || fail "PGADMIN_DEFAULT_PASSWORD_FILE is not set"
+    grep -qx 'PGADMIN_DEFAULT_PASSWORD_FILE=/etc/secrets/login-password' <<<"$env" || fail "PGADMIN_DEFAULT_PASSWORD_FILE is not set"
     grep -qx "PGADMIN_DEFAULT_EMAIL=$email" <<<"$env" || fail "the e-mail is not the one of the inventory"
-    [[ $(in_pa 'stat -c %u:%a /run/secrets/login-password') == 5050:400 ]] || fail "the secret file is not 5050, 0400"
+    [[ $(in_pa 'stat -c %u:%a /etc/secrets/login-password') == 5050:400 ]] || fail "the secret file is not 5050, 0400"
     [[ $(in_pa 'stat -c %u /var/lib/pgadmin') == 5050 ]] || fail "its volume is not owned by 5050 inside"
     # What the measurement of the limits starts from (R46): shown, never a failure.
     echo "::notice title=pgAdmin resources::$("$as" podman stats --no-stream --format '{{.MemUsage}} mem, {{.PIDs}} processes' "$name")"
