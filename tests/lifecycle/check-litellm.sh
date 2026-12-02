@@ -173,7 +173,13 @@ case $step in
     for port in 17135 17136; do
       metrics=$(curl -fsS "http://127.0.0.1:$port/metrics") || fail "no metrics on $port"
       grep -q '^litellm_proxy_total_requests_metric_total' <<<"$metrics" \
-        || fail "port $port counts no request; it serves: $(grep -o '^litellm_[a-z_]*' <<<"$metrics" | sort -u | tr '\n' ' ' | cut -c1-900)"
+        || {
+          instance=ci; name=$ci
+          [[ $port == 17135 ]] || { instance=ciext; name=$ext; }
+          main=$(curl -sS -H @"$(auth "$instance")" "http://127.0.0.1:$(port_of "$instance")/metrics/" | grep -o '^litellm_[a-z_]*' | sort -u | tr '\n' ' ' | cut -c1-500)
+          files=$("$as" podman exec "$name" sh -c 'ls /var/litellm/prometheus | head -20' </dev/null | tr '\n' ' ')
+          fail "port $port counts no request. It serves: $(grep -o '^[a-z_]*' <<<"$metrics" | sort -u | tr '\n' ' ' | cut -c1-400). /metrics/ on its API port: $main. Files of its processes: $files"
+        }
       for label in hashed_api_key api_key_alias user_email client_ip; do
         if grep -q "[{,]$label=" <<<"$metrics"; then fail "port $port serves the label $label"; fi
       done
