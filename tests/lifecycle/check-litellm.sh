@@ -172,7 +172,8 @@ case $step in
     all=""
     for port in 17135 17136; do
       metrics=$(curl -fsS "http://127.0.0.1:$port/metrics") || fail "no metrics on $port"
-      grep -q '^litellm_proxy_total_requests_metric_total' <<<"$metrics" || fail "port $port counts no request"
+      grep -q '^litellm_proxy_total_requests_metric_total' <<<"$metrics" \
+        || fail "port $port counts no request; it serves: $(grep -o '^litellm_[a-z_]*' <<<"$metrics" | sort -u | tr '\n' ' ' | cut -c1-900)"
       for label in hashed_api_key api_key_alias user_email client_ip; do
         if grep -q "[{,]$label=" <<<"$metrics"; then fail "port $port serves the label $label"; fi
       done
