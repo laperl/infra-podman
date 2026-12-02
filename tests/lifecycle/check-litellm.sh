@@ -171,7 +171,8 @@ case $step in
     names=$(python3 -c 'import json,re,sys; d=json.load(open(sys.argv[1])); print(" ".join(sorted({n for r in d["rows"] for p in r["panels"] for e in p["expr"] for n in re.findall(r"litellm_[a-z_]+", e)})))' "$dashboard")
     all=""
     for port in 17135 17136; do
-      metrics=$(curl -fsS "http://127.0.0.1:$port/metrics") || fail "no metrics on $port"
+      # /metrics/, with the slash: /metrics only redirects there.
+      metrics=$(curl -fsS "http://127.0.0.1:$port/metrics/") || fail "no metrics on $port"
       grep -q '^litellm_proxy_total_requests_metric_total' <<<"$metrics" \
         || {
           instance=ci; name=$ci

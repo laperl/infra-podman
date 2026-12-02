@@ -197,11 +197,11 @@ Todos en KeePassXC, en el portátil. `./deploy.sh secrets` los lleva al servidor
 
   ```yaml
   obs_agent_extra_targets:
-    - {job: litellm-servidor, target: "127.0.0.1:18135"}
-    - {job: litellm-servidorext, target: "127.0.0.1:18136"}
+    - {job: litellm-servidor, target: "127.0.0.1:18135", path: /metrics/}
+    - {job: litellm-servidorext, target: "127.0.0.1:18136", path: /metrics/}
   ```
 
-  Después, `./deploy.sh apply obs-agent --limit servidor`. Las métricas no llevan quién llama (`prometheus_exclude_labels`), y su puerto no pide clave: por eso solo se publica en `127.0.0.1` y no va en `tailscale_serve`.
+  Con la barra final: `/metrics` solo redirige a `/metrics/` (lo vio `lifecycle`). Después, `./deploy.sh apply obs-agent --limit servidor`. Las métricas no llevan quién llama (`prometheus_exclude_labels`), y su puerto no pide clave: por eso solo se publica en `127.0.0.1` y no va en `tailscale_serve`.
 - **La salud de cada modelo** se vigila ahí y con `check`, no con el healthcheck: si vLLM está cargando, LiteLLM sigue sano.
 - **Sus búsquedas de logs** en VictoriaLogs (`/select/vmui/`):
 
