@@ -186,7 +186,7 @@ Todos en KeePassXC, en el portátil. `./deploy.sh secrets` los lleva al servidor
 | La de cada servidor de modelos | `<instalación>/<nombre del servidor>-api-key` | Las instancias de la máquina con modelos en ese servidor |
 | La de cada proveedor externo (`keys:`) | `<instalación>/litellm-<instancia>-<proveedor>-key` | Esa instancia |
 
-- **Como variable de entorno, no como fichero.** LiteLLM solo lee sus claves del entorno (`os.environ/…`). Es la excepción que admite SPEC 4.5: van como secretos de Podman de tipo variable (`Secret=…,type=env`). **Lo que vio `lifecycle`:** con Podman 4.9.3, `podman inspect` del contenedor **sí enseña su valor** (Podman 5 lo oculta). Pendiente de decidir (apartado 12). No aparece en la unidad, en el `config.yaml`, en la salida de Ansible ni en el journal.
+- **Como variable de entorno, no como fichero.** LiteLLM solo lee sus claves del entorno (`os.environ/…`). Es la excepción que admite SPEC 4.5: van como secretos de Podman de tipo variable (`Secret=…,type=env`). **Lo que vio `lifecycle`:** con Podman 4.9.3, `podman inspect` del contenedor **sí enseña su valor** (Podman 5 lo oculta). Aceptado (apartado 12, R66). No aparece en la unidad, en el `config.yaml`, en la salida de Ansible ni en el journal.
 - **Una clave de proveedor por instancia:** puedes revocar la de un cliente sin tocar las demás, y el proveedor te enseña el gasto de cada una.
 - **Rotar:** en KeePassXC y `./deploy.sh secrets --rotate <entrada> --limit servidor`; después reiniciar la instancia (la lee al arrancar).
 
@@ -274,8 +274,9 @@ A mano: [`OPERATIONS.md`](../OPERATIONS.md), apartados 1 y 4, y `./deploy.sh pla
 
 **Retirarla sin borrar nada:** `--retire <instancia>`. Se va el contenedor; su configuración y sus secretos se quedan.
 
-## 12. Lo que vio `lifecycle` y queda por decidir (2026-12-02)
+## 12. Lo que vio `lifecycle` (2026-12-02)
 
-- **Los secretos en `podman inspect`:** con Podman 4.9.3 (el del servidor), `podman inspect` del contenedor enseña el valor de los secretos `type=env`. Solo puede hacerlo `svc_runner` (o root), que ya puede leer los secretos de Podman, guardados sin cifrar (SPEC 4.5, riesgo conocido), y el entorno del proceso. En Podman 5 ya no se ve.
-- **La interfaz web:** con `DISABLE_ADMIN_UI=True`, la v1.108 sigue sirviendo sus páginas en `/ui/`, pero no deja entrar: el inicio de sesión responde 401, también con la clave maestra.
+Las dos cosas se aceptan (R66, decisión del operador del 2026-12-02):
 
+- **Los secretos en `podman inspect`:** con Podman 4.9.3 (el del servidor), `podman inspect` del contenedor enseña el valor de los secretos `type=env`. Solo puede hacerlo `svc_runner` (o root), que ya puede leer los secretos de Podman, guardados sin cifrar (SPEC 4.5, riesgo conocido), y el entorno del proceso. En Podman 5 ya no se ve. **Nunca pegues un `podman inspect` de LiteLLM** en un chat, una incidencia o un log: usa `--format` con lo que necesites.
+- **La interfaz web:** con `DISABLE_ADMIN_UI=True`, la v1.108 sigue sirviendo sus páginas en `/ui/`, pero no deja entrar: el inicio de sesión responde 401, también con la clave maestra. Se revisa en la fase 4b.

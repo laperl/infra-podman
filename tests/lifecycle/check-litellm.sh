@@ -90,7 +90,7 @@ case $step in
   secrets)
     for name in $ci $ext; do
       # Podman 4.9 shows the value of a type=env secret in podman inspect (Podman 5 hides it):
-      # pending a decision of the operator (R66). Noted, not a failure, meanwhile.
+      # accepted (R66, 2026-12-02). Noted, so a change of behaviour shows.
       if inspect "$name" '{{json .}}' | grep -qF -f "${RUNNER_TEMP:?}/pw"; then
         echo "::notice title=check-litellm secrets::podman inspect $name shows the value of a secret ($(podman --version))"
       fi
@@ -112,9 +112,9 @@ case $step in
         code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port$path")
         [[ $code != 200 ]] || fail "$path answers 200 on $port"
       done
-      # The Admin UI: v1.108 still serves its pages with DISABLE_ADMIN_UI=True. Pending a
-      # decision of the operator: noted, not a failure, meanwhile. And its login, with the
-      # master key as password (the UI accepts it when UI_PASSWORD is unset): only the code.
+      # The Admin UI: v1.108 still serves its pages with DISABLE_ADMIN_UI=True, accepted
+      # because nobody can log in (R66, 2026-12-02): its login, with the master key as password
+      # (the UI accepts it when UI_PASSWORD is unset), must not open a session.
       code=$(curl -s -o "$RUNNER_TEMP/ll-ui.out" -w '%{http_code}' "http://127.0.0.1:$port/ui/")
       if [[ $code == 200 ]] && ! grep -qi 'disabled' "$RUNNER_TEMP/ll-ui.out"; then
         echo "::notice title=check-litellm closed::/ui/ on $port serves the pages of the Admin UI"
@@ -124,7 +124,7 @@ case $step in
       code=$(sed -n 's/^Authorization: Bearer \(.*\)$/username=admin\&password=\1/p' "$(auth "$instance")" \
         | curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/x-www-form-urlencoded' \
           --data-binary @- "http://127.0.0.1:$port/login")
-      echo "::notice title=check-litellm closed::POST /login on $port with the master key answers $code"
+      [[ $code == 401 ]] || fail "POST /login on $port with the master key answers $code, not 401"
     done
     for name in $ci $ext; do
       env=$(inspect "$name" '{{range .Config.Env}}{{println .}}{{end}}')
