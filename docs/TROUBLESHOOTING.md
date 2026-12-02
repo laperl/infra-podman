@@ -78,6 +78,7 @@ Qué hacer cuando algo falla, ordenado por pieza. Busca el mensaje que ves (Ctrl
 | Falla la tarea `Run the generator in dry-run mode` con `unsupported key` | Una plantilla usa una clave que el Podman de esa máquina no entiende. No se ha instalado nada | Mándame la salida: es un fallo del código, el CI debió verlo |
 | `Changed …. If the object already exists, Podman keeps it as it is` | Ha cambiado un fichero de volumen o de red. Podman no cambia uno que ya existe | Es un aviso. Recrearlo borra datos: pídemelo antes |
 | `Could not find the requested service` justo después de instalar una unidad | El systemd de `svc_runner` busca sus unidades en otra carpeta: alguna variable `XDG_*` global apunta a otro usuario | `grep XDG_ /etc/environment` tiene que salir vacío ([`COMPATIBILITY.md`](COMPATIBILITY.md)) |
+| `template: ps:… error calling index: cannot index slice/array with type string` | Una plantilla Go lee `.Labels` de `podman ps`: en Podman 6 ya no es un mapa | Es un fallo del código: usa `--format json` ([`COMPATIBILITY.md`](COMPATIBILITY.md), «Podman 6») y avísame |
 | Un temporizador no se ha disparado | El temporizador está parado, o la máquina estaba apagada (se recupera al encender) | `svc systemctl --user list-timers` tiene que listarlo con su próxima hora. Si no, `./deploy.sh apply backup --limit laptop` |
 
 ## 5. Postgres
