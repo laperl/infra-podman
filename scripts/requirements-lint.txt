@@ -1,6 +1,6 @@
 # Lint toolchain for CI, fully pinned (pip freeze). Regenerate deliberately, never with ranges.
 ansible-compat==26.10.0
-ansible-core==2.21.5
+ansible-core==2.22.1
 ansible-lint==26.10.1
 attrs==26.1.0
 black==26.10.1

@@ -22,6 +22,7 @@ Qué hacer cuando algo falla, ordenado por pieza. Busca el mensaje que ves (Ctrl
 | Lo que ves | Por qué | Qué hacer |
 | --- | --- | --- |
 | `ModuleNotFoundError: No module named 'ansible_navigator'` | Has actualizado Fedora y trae otro Python: el entorno de `ansible-navigator` se hizo con el anterior. `ls ~/.local/share/ansible-navigator/lib/` enseña la versión vieja | Rehaz el entorno: [`SETUP.md`](SETUP.md), paso 1 |
+| `module 'dataclasses' has no attribute '_is_type'` y `Module result deserialization failed` en la primera tarea de una máquina | Esa máquina tiene Python 3.15 (Fedora 45) y la imagen de Ansible lleva un ansible-core anterior a 2.22, que no funciona con él | Actualiza el repo: la imagen de `ansible-navigator.yml` tiene que llevar ansible-core 2.22 o posterior (`execution-environment.yml`) |
 | `deploy.sh: no existe el repo de datos …. ¿Está montado el volumen cifrado?` | El volumen cifrado donde vive el repo de datos no está montado | Móntalo y repite |
 | `deploy.sh: --confirm-drop solo vale con apply postgres` | La usaste con `plan` o con otro playbook | Solo `./deploy.sh apply postgres … --confirm-drop <instancia>` |
 | `deploy.sh: --retire solo vale con apply` o `--retire no vale con '<playbook>': su playbook no despliega por instancias` | La usaste con `plan`, o con un playbook que no tiene instancias que retirar | `./deploy.sh apply postgres … --retire <instancia>` o `./deploy.sh apply firefly … --retire <instancia>` |

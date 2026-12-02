@@ -253,7 +253,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 ### R29. `deploy.sh secrets` pide también la contraseña de sudo
 
 - **Decisión:** para instalar los secretos en una máquina hace falta convertirse en `svc_runner`, y eso pide sudo. `deploy.sh secrets` pide la contraseña maestra de KeePassXC y después la de sudo, y las pasa las dos por la entrada estándar del contenedor de Ansible. Dentro, `ansible-playbook --become-password-file scripts/become-password.sh` lee la de sudo, sin que aparezca nunca como argumento ni en un fichero.
-- **Motivo:** con `podman run -i` no hay terminal dentro del contenedor, así que `--ask-become-pass` no podría preguntar. ansible-core ejecuta un `--become-password-file` que sea ejecutable y usa lo que imprime (comprobado en el código de ansible-core 2.21.5).
+- **Motivo:** con `podman run -i` no hay terminal dentro del contenedor, así que `--ask-become-pass` no podría preguntar. ansible-core ejecuta un `--become-password-file` que sea ejecutable y usa lo que imprime (comprobado en el código de ansible-core 2.21.5 y, de nuevo, en el de 2.22.1).
 - **Riesgo, el mismo que acepta SPEC 4.5:** dentro del contenedor, la contraseña de sudo queda como variable de entorno solo de ese proceso, igual que la maestra.
 - **Una máquina cada vez** (`--limit`), porque las contraseñas de sudo son distintas (R24).
 - **Propuesta en:** PR 2/4 de la fase 1.

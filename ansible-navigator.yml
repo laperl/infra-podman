@@ -5,7 +5,7 @@ ansible-navigator:
     enabled: true
     container-engine: podman
     # Pinned by digest (D6). Published by .github/workflows/ee-image.yml.
-    image: ghcr.io/laperl/infra-podman-ee@sha256:fa0ec66d8e6f742e4eaf487df8be800f0682165a4d5b80c2866cb368fa0dd760  # sha-9807470
+    image: ghcr.io/laperl/infra-podman-ee@sha256:ab540617d469be283230c050c4c8abb93b1fc9c5f393390e1424c51dd8fde18f  # sha-d44657e
     pull:
       policy: missing
     # ansible-runner mounts ~/.ssh and the SSH agent socket without an SELinux label, so on
