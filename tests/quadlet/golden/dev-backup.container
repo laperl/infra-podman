@@ -25,9 +25,9 @@ Volume=dev-backup-repo.volume:/repo:Z
 Volume=/home/svc_runner/.local/state/infra-podman/backup/staging:/backup:ro,Z
 Volume=/home/svc_runner/.local/share/infra-podman/backup:/scripts:ro,Z
 
-Secret=dev-backup-restic-password,type=mount,target=/run/secrets/restic-password,mode=0400
+Secret=dev-backup-restic-password,type=mount,target=/etc/secrets/restic-password,mode=0400
 Environment=RESTIC_REPOSITORY=/repo
-Environment=RESTIC_PASSWORD_FILE=/run/secrets/restic-password
+Environment=RESTIC_PASSWORD_FILE=/etc/secrets/restic-password
 Environment=RESTIC_CACHE_DIR=/tmp/restic-cache
 Environment=BACKUP_SITE=ci-site
 Environment=BACKUP_ENV=dev

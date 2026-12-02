@@ -727,3 +727,21 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - **El Postgres del portátil** para las claves virtuales: el servidor dependería de una máquina que no siempre está encendida (D8, R62).
 - **Aprobada por:** el operador, el 2026-11-30.
 - **SPEC:** 4.5 (secretos como variable), 6 (fase 4) y 7.2. Cómo se usa: [`services/litellm.md`](services/litellm.md).
+
+## 2026-12-02
+
+### R67. Los secretos montados van en `/etc/secrets/`, nunca bajo `/run`
+
+- **Decisión:** todo secreto de Podman montado como fichero se monta en `/etc/secrets/<nombre>` (`Secret=<secreto>,type=mount,target=/etc/secrets/<nombre>,…`), y las variables `*_FILE` apuntan ahí. Nunca bajo `/run` ni `/var/run`, ni con un `target` relativo o sin él (acaban en `/run/secrets`). Lo exige `scripts/quadlet_policy.py`.
+- **Motivo:** con la raíz en solo lectura (SPEC 4.14), Podman monta su carpeta de secretos en solo lectura sobre `/run/secrets`, y desde crun 1.31 (como runc) el runtime no puede crear dentro el punto de montaje de cada secreto: el contenedor no arranca (código 127). Pasó en el portátil al pasar a Fedora 45 (Podman 6.2.1, crun 1.31) el 2026-12-01: Postgres, pgAdmin, el backup y la copia al servidor dejaron de arrancar. Pruebas, versiones y enlaces upstream: [`COMPATIBILITY.md`](COMPATIBILITY.md).
+- **Por qué `/etc/secrets`:** el único estándar de facto es `/run/secrets`, justo el que falla. Para una ruta propia no hay estándar; Kubernetes y OpenShift usan `/etc/<nombre>` en sus ejemplos de secretos montados, y el FHS pone en `/etc` la configuración propia de la máquina. No depende de nada especial de Podman: ni de su `/run/secrets` ni del tmpfs que pone en `/run` (prueba F). La carpeta la crea el runtime; no hace falta en la imagen ni en el host.
+- **Descartado:**
+  - **Esperar al arreglo de Podman** ([podman#30265](https://github.com/podman-container-tools/podman/pull/30265)): Podman 6.2.1 ya lo lleva y un `target` absoluto bajo `/run/secrets` sigue fallando.
+  - **`Tmpfs=/run/secrets`:** funciona (prueba G), pero depende de cómo combine Podman su propio montaje con el tmpfs y deja una carpeta escribible junto a los secretos.
+  - **Otra carpeta de `/run`** (`/run/keys`): sigue dentro del tmpfs que gestiona Podman, sin ninguna ventaja.
+  - **Quitar `ReadOnly=true`:** empeora el endurecimiento de todos los contenedores.
+  - **Secretos como variables de entorno:** se ven en `podman inspect` (SPEC 4.5).
+  - **`/etc/secrets/infra-podman/<nombre>`:** cada contenedor solo ve sus propios secretos; el subdirectorio no separa nada más y alarga todas las rutas.
+- **Lo que se acepta:** cambiar la ruta cambia las unidades de Postgres, Firefly, pgAdmin, el backup y la copia: el `apply` las reinicia. Los datos no se tocan (`POSTGRES_PASSWORD_FILE` solo se lee al crear una base vacía).
+- **Aprobada por:** el operador, el 2026-12-02.
+- **SPEC:** 4.5 (Entrega).

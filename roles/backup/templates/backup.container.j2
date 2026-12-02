@@ -25,9 +25,9 @@ Volume={{ backup_volume }}.volume:/repo:Z
 Volume={{ backup_staging_dir }}:/backup:ro,Z
 Volume={{ backup_scripts_dir }}:/scripts:ro,Z
 
-Secret={{ backup_secret }},type=mount,target=/run/secrets/restic-password,mode=0400
+Secret={{ backup_secret }},type=mount,target=/etc/secrets/restic-password,mode=0400
 Environment=RESTIC_REPOSITORY=/repo
-Environment=RESTIC_PASSWORD_FILE=/run/secrets/restic-password
+Environment=RESTIC_PASSWORD_FILE=/etc/secrets/restic-password
 Environment=RESTIC_CACHE_DIR=/tmp/restic-cache
 Environment=BACKUP_SITE={{ infra_site }}
 Environment=BACKUP_ENV={{ infra_env }}

@@ -12,7 +12,7 @@ set -u
 : "${BACKUP_SITE:?}" "${BACKUP_REMOTE_URL:?}" "${BACKUP_REMOTE_PATH:?}" "${BACKUP_REMOTE_MAX_BYTES:?}" "${BACKUP_REMOTE_WARN_PERCENT:?}"
 # Overridable only so tests can use fakes.
 result=${BACKUP_RESULT_FILE:-/state/result}
-server_password_file=${BACKUP_SERVER_PASSWORD_FILE:-/run/secrets/server-password}
+server_password_file=${BACKUP_SERVER_PASSWORD_FILE:-/etc/secrets/server-password}
 local_repo=${BACKUP_LOCAL_REPO:-/repo}
 log=$(mktemp)
 : >"$result"

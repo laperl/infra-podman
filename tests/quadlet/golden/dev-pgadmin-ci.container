@@ -30,9 +30,9 @@ PublishPort=127.0.0.1:17110:8080
 # The password of its user, as a file readable only by the user of the image (SPEC 4.5).
 # Read only on the first start, when its database is created; the image requires it at
 # every start (docs/services/pgadmin.md, section 4).
-Secret=dev-pgadmin-ci-login-password,type=mount,target=/run/secrets/login-password,uid=5050,gid=5050,mode=0400
+Secret=dev-pgadmin-ci-login-password,type=mount,target=/etc/secrets/login-password,uid=5050,gid=5050,mode=0400
 Environment=PGADMIN_DEFAULT_EMAIL=admin@example.com
-Environment=PGADMIN_DEFAULT_PASSWORD_FILE=/run/secrets/login-password
+Environment=PGADMIN_DEFAULT_PASSWORD_FILE=/etc/secrets/login-password
 
 # The image's variables, as documented in Container Deployment (pgAdmin 4 9.19).
 # Without capabilities it cannot bind a port below 1024: 8080, on IPv4 (the networks of

@@ -55,10 +55,10 @@
       - -v
       - "{{ backup_server_auth_dir }}:/auth"
       - --secret
-      - "{{ backup_server_secret }},type=mount,target=/run/secrets/password"
+      - "{{ backup_server_secret }},type=mount,target=/etc/secrets/password"
       - "{{ rest_server_image }}"
       - -c
-      - test -s /auth/htpasswd && htpasswd -v -i /auth/htpasswd "$1" < /run/secrets/password
+      - test -s /auth/htpasswd && htpasswd -v -i /auth/htpasswd "$1" < /etc/secrets/password
       - sh
       - "{{ infra_site }}"
   environment: "{{ backup_server_env }}"
@@ -83,11 +83,11 @@
       - -v
       - "{{ backup_server_auth_dir }}:/auth"
       - --secret
-      - "{{ backup_server_secret }},type=mount,target=/run/secrets/password"
+      - "{{ backup_server_secret }},type=mount,target=/etc/secrets/password"
       - "{{ rest_server_image }}"
       - -c
       - >-
-        htpasswd -B -i -c /auth/htpasswd.new "$1" < /run/secrets/password
+        htpasswd -B -i -c /auth/htpasswd.new "$1" < /etc/secrets/password
         && chmod 0600 /auth/htpasswd.new && mv -f /auth/htpasswd.new /auth/htpasswd
       - sh
       - "{{ infra_site }}"

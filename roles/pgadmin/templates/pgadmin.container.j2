@@ -36,9 +36,9 @@ PublishPort={{ pgadmin_published }}
 # The password of its user, as a file readable only by the user of the image (SPEC 4.5).
 # Read only on the first start, when its database is created; the image requires it at
 # every start (docs/services/pgadmin.md, section 4).
-Secret={{ pgadmin_password_secret }},type=mount,target=/run/secrets/login-password,uid={{ pgadmin_uid }},gid={{ pgadmin_uid }},mode=0400
+Secret={{ pgadmin_password_secret }},type=mount,target=/etc/secrets/login-password,uid={{ pgadmin_uid }},gid={{ pgadmin_uid }},mode=0400
 Environment=PGADMIN_DEFAULT_EMAIL={{ pgadmin_email }}
-Environment=PGADMIN_DEFAULT_PASSWORD_FILE=/run/secrets/login-password
+Environment=PGADMIN_DEFAULT_PASSWORD_FILE=/etc/secrets/login-password
 
 # The image's variables, as documented in Container Deployment (pgAdmin 4 9.19).
 # Without capabilities it cannot bind a port below 1024: 8080, on IPv4 (the networks of

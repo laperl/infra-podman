@@ -27,8 +27,8 @@ trap 'fail "line $LINENO: $BASH_COMMAND: $(tail -5 "$errlog" | tr "\n" " ")"' ER
 field() { sed -n "s/^$1=//p" "$status"; }
 restic_cli() { # restic_cli <args...>: restic on the real repository, with the real secret
   "$as" podman run --rm --network=none -v dev-backup-repo:/repo \
-    --secret dev-backup-restic-password,type=mount,target=/run/secrets/restic-password \
-    -e RESTIC_REPOSITORY=/repo -e RESTIC_PASSWORD_FILE=/run/secrets/restic-password \
+    --secret dev-backup-restic-password,type=mount,target=/etc/secrets/restic-password \
+    -e RESTIC_REPOSITORY=/repo -e RESTIC_PASSWORD_FILE=/etc/secrets/restic-password \
     ${OUT:+-v "$OUT:/out"} "$image" --no-cache "$@"
 }
 

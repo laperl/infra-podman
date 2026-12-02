@@ -44,14 +44,14 @@ http() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 # volume, without the server and without its password. Only the restic key.
 restic_direct() {
   "$as" podman run --rm --network=none -v "$server-data:/data:ro" \
-    --secret dev-backup-restic-password,type=mount,target=/run/secrets/restic-password \
-    -e RESTIC_REPOSITORY="/data/$path" -e RESTIC_PASSWORD_FILE=/run/secrets/restic-password \
+    --secret dev-backup-restic-password,type=mount,target=/etc/secrets/restic-password \
+    -e RESTIC_REPOSITORY="/data/$path" -e RESTIC_PASSWORD_FILE=/etc/secrets/restic-password \
     ${OUT:+-v "$OUT:/out"} "$restic_image" --no-cache --no-lock "$@"
 }
 restic_local() {
   "$as" podman run --rm --network=none -v dev-backup-repo:/repo \
-    --secret dev-backup-restic-password,type=mount,target=/run/secrets/restic-password \
-    -e RESTIC_REPOSITORY=/repo -e RESTIC_PASSWORD_FILE=/run/secrets/restic-password \
+    --secret dev-backup-restic-password,type=mount,target=/etc/secrets/restic-password \
+    -e RESTIC_REPOSITORY=/repo -e RESTIC_PASSWORD_FILE=/etc/secrets/restic-password \
     "$restic_image" --no-cache "$@"
 }
 
@@ -134,8 +134,8 @@ case $1 in
   append-only)
     id=$(restic_direct snapshots --json | jq -r '.[0].id')
     if "$as" podman run --rm --network="container:$server" \
-      --secret dev-backup-restic-password,type=mount,target=/run/secrets/restic-password \
-      -e RESTIC_REPOSITORY="rest:http://127.0.0.1:8000/$path/" -e RESTIC_PASSWORD_FILE=/run/secrets/restic-password \
+      --secret dev-backup-restic-password,type=mount,target=/etc/secrets/restic-password \
+      -e RESTIC_REPOSITORY="rest:http://127.0.0.1:8000/$path/" -e RESTIC_PASSWORD_FILE=/etc/secrets/restic-password \
       -e RESTIC_REST_USERNAME="$site" -e RESTIC_REST_PASSWORD="$spw" \
       "$restic_image" --no-cache forget "$id" >/dev/null 2>&1; then
       fail "a client deleted a snapshot on the server"
