@@ -9,6 +9,7 @@ Lee `docs/SPEC.md` antes de cualquier tarea. Es la fuente de verdad: lo que no e
 - **No reabras decisiones cerradas** (SPEC, sección 3). Lo abierto (sección 7) se propone y se espera aprobación.
 - **Podman 4.9 es el mínimo.** Comprueba cada clave de Quadlet en la documentación de 4.9. Nada de `Notify=healthy`, ficheros `.pod` ni opciones de slirp4netns o pasta.
 - **Imágenes por digest**, nunca `:latest`.
+- **La imagen de Ansible no se toca sin preguntar antes al operador.** Antes de cambiar `execution-environment.yml`, el digest de `ansible-navigator.yml` o algo que acabe dentro de la imagen (sus dependencias, `scripts/requirements-ee-build.txt`, `.github/workflows/ee-image.yml`), explícale qué cambiarías y por qué, y espera a que lo apruebe. En el PR, dilo en la primera línea de la descripción. Esa imagen recibe la contraseña de KeePassXC, las de sudo y el agente SSH.
 - **Cero secretos** en el repo, logs, ejemplos o el chat. Solo nombres de secretos y valores ficticios.
 - **No inventes** módulos, opciones ni parámetros. Si no puedes verificarlo en la documentación oficial, dilo en el PR.
 - **Simplicidad.** El operador es una sola persona. Justifica cualquier herramienta nueva.
