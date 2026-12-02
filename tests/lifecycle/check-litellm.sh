@@ -114,7 +114,8 @@ case $step in
       done
       # The Admin UI, off: an error, or the page that says it is disabled.
       code=$(curl -s -o "$RUNNER_TEMP/ll-ui.out" -w '%{http_code}' "http://127.0.0.1:$port/ui/")
-      [[ $code != 200 ]] || grep -qi 'disabled' "$RUNNER_TEMP/ll-ui.out" || fail "the Admin UI answers on $port"
+      [[ $code != 200 ]] || grep -qi 'disabled' "$RUNNER_TEMP/ll-ui.out" \
+        || fail "the Admin UI answers on $port: $(sed -e 's/<[^>]*>/ /g' "$RUNNER_TEMP/ll-ui.out" | tr -s ' \n' ' ' | cut -c1-400)"
     done
     for name in $ci $ext; do
       env=$(inspect "$name" '{{range .Config.Env}}{{println .}}{{end}}')
