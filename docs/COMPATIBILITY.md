@@ -117,6 +117,28 @@ El 2026-11-03, en `ubuntu-24.04` con Podman 4.9.3 sin root y systemd de usuario:
 - **Un fichero montado en una ruta que no existe en la imagen** (`/etc/postgresql/pg_hba.conf`) funciona también con `ReadOnly=true`.
 - **Salvedad del runner de GitHub, no de los servidores:** su `/etc/environment` fija `XDG_CONFIG_HOME` y otras `XDG_*` para su propio usuario, y PAM se las pasa al systemd de **cualquier** usuario. El generador de Quadlet de `svc_runner` buscaba entonces sus unidades en `/home/runner/.config`. El workflow borra esas líneas antes de crear el usuario. Si alguna vez un servidor tuviera lo mismo, el síntoma sería `Could not find the requested service` justo después de instalar una unidad.
 
+## Podman 6 (Fedora 45)
+
+El portátil y DEV pasaron a Fedora 45 el 2026-12-01 y 2026-12-02: **Podman 6.2.1, crun 1.31, netavark 2.1.0, Python 3.15**. El CI (`lint` y `lifecycle`) sigue en Ubuntu 24.04 con Podman 4.9, como el servidor principal: **lo que solo falla en Podman 6 no lo ve el CI**, se comprueba en DEV. Las plantillas no se ramifican por versión: cada cosa se escribe de forma que valga en 4.9, 5 y 6.
+
+**Cambios incompatibles de las [notas de Podman 6.0.0](https://github.com/podman-container-tools/podman/releases/tag/v6.0.0), cruzados con el repo** (revisado el 2026-12-02; 6.1 y 6.2 no traen nada que afecte, según sus notas):
+
+| Cambio en Podman 6 | ¿Afecta? | Qué se hace |
+| --- | --- | --- |
+| `podman ps --format` da `.Labels` como lista de `clave=valor`, no como mapa: `{{ index .Labels "x" }}` falla con `cannot index slice/array with type string`. `{{ .Label "x" }}` sí va en 5 y 6, pero no existe en 4.9 | **Sí**: la tarea «Read the … instances running on this machine» de `postgres.yml`, `firefly.yml`, `firefly_importer.yml` y `pgadmin.yml` | `--format json` y se leen las etiquetas en Ansible: en JSON, `Labels` es un mapa en 4.9 y en 6 (comprobado en las dos). **Regla: nunca `.Labels` en una plantilla Go; JSON o `podman inspect … .Config.Labels`** |
+| Secretos montados con la raíz en solo lectura (crun 1.31) | **Sí** | `target=/etc/secrets/<nombre>` (PR #85) |
+| Python 3.15 en la máquina (Fedora 45): ansible-core 2.21 no funciona | **Sí**, en DEV | ansible-core 2.22 en la imagen de Ansible (PR #86) |
+| El aislamiento de redes (`isolate`) pasa a estar activado por defecto | No | Todas las redes del repo lo ponen explícito (`Options=isolate=true`) |
+| `label!=` combina con AND; `podman volume ls` combina varios filtros con AND | No | No se usa `label!=`; `volume ls` se usa con un solo filtro |
+| `podman volume prune` solo borra volúmenes anónimos | No | No se usa |
+| `host.containers.internal` con `--net=host` pasa a `127.0.0.1` | No | No se usa |
+| `MemorySwappiness` en `inspect` pasa a `nil` | No | No se lee |
+| slirp4netns, CNI, iptables y BoltDB retirados | No | El repo ya no los usa (arriba, «Reglas»). La base de datos de `svc_runner` es SQLite (comprobado) |
+
+**Plantillas de `--format` comprobadas en DEV con Podman 6.2.1** (2026-12-02), las mismas que en 4.9: `ps {{.Names}}`, `info {{.Host.NetworkBackendInfo.Version}}` y `{{.Host.Security.Rootless}}`, `network ls --format json` y `{{.Name}}`, `container inspect {{.State.Running}} {{.Image}}`, `image inspect {{.Id}}`, `secret ls {{.Name}}`, `secret inspect {{len .SecretData}}`, `inspect {{.HostConfig.NetworkMode}}`, y en JSON de `ps` (`Names` lista, `Ports` puede ser `null`) y de `volume ls` (`Labels` mapa). Todas dan lo mismo que en 4.9.
+
+**Visto y pendiente:** `podman inspect` del contenedor de Postgres avisa `Could not find mount at destination "/var/run/postgresql"`: en la imagen `/var/run` es un enlace a `/run`. Es un aviso por la salida de errores y no cambia el resultado.
+
 ## Versiones más nuevas
 
 Las plantillas se escriben para 4.9 y no se ramifican por versión. Está previsto, como mejora posterior a la fase 2, que Ansible lea la versión de Podman del servidor y use `Notify=healthy` en el único sitio del patrón de espera cuando sea 5 o superior. Ver [`ROADMAP.md`](ROADMAP.md).
