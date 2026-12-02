@@ -96,10 +96,10 @@ Sigue [`SIGNING.md`](SIGNING.md).
 
 **En la VM no se clona el repo ni se instala Ansible.** Todo se ejecuta desde el portátil, que se conecta a la VM por SSH (R2 en `DECISIONS.md`). La VM solo necesita Podman y tu clave pública en `authorized_keys`.
 
-En la VM (Fedora 44 x86_64, R64), con tu usuario:
+En la VM (Fedora 45 x86_64, R64), con tu usuario:
 
 ```bash
-sudo dnf install -y podman   # Podman 5. La 4.9 del servidor principal la prueba el CI
+sudo dnf install -y podman   # Podman 6. La 4.9 del servidor principal la prueba el CI
 podman --version
 ```
 
@@ -155,7 +155,7 @@ tail -2 ~/.local/state/infra-podman/deploy.log
 ```
 
 Resultado esperado:
-- **`plan`:** una línea `vm: Fedora 44, podman version 5.…, connected as …` (la versión exacta de Podman, la que tenga la VM) y `failed=0`.
+- **`plan`:** una línea `vm: Fedora 45, podman version 6.…, connected as …` (la versión exacta de Podman, la que tenga la VM) y `failed=0`.
 - **`secrets`:** `1 secret(s) readable from KeePassXC for dev`.
 - **Registro:** dos líneas acabadas en `ok`.
 
@@ -211,7 +211,7 @@ Acepta la huella una vez: `ssh laptop true`. Tiene que entrar sin pedir contrase
 ansible-navigator run playbooks/check.yml -i ~/infra-podman-data/inventory/prod/hosts.yml -- --limit laptop
 ```
 
-Resultado esperado: `laptop: Fedora 44, podman version 5…` y `failed=0`.
+Resultado esperado: `laptop: Fedora 45, podman version 6…` y `failed=0`.
 
 ## 10. sudo
 
