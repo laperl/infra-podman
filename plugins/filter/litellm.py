@@ -317,6 +317,13 @@ def litellm_config(item, servers, guardrails, request_timeout, metrics) -> dict:
     return config
 
 
+def litellm_probe_url(server) -> dict:
+    """{name, url} of a model server: the list of models of its API, which any OpenAI-compatible
+    server has; asked from inside the container of LiteLLM (roles/litellm/tasks/main.yml)."""
+    path = str(server.get("path", "/v1")).rstrip("/")
+    return {"name": str(server["name"]), "url": f"http://{server['host']}:{int(server['port'])}{path}/models"}
+
+
 class FilterModule:
     def filters(self):
         return {
@@ -324,4 +331,5 @@ class FilterModule:
             "litellm_secret_env": litellm_secret_env,
             "litellm_config": litellm_config,
             "litellm_used_servers": lambda item: sorted(litellm_used_servers(item)),
+            "litellm_probe_url": litellm_probe_url,
         }

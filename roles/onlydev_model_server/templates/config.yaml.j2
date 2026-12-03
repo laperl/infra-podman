@@ -1,0 +1,9 @@
+# {{ ansible_managed | default('Managed by infra-podman') }}
+# The model server for DEV only (roles/onlydev_model_server): its models answer with
+# mock_response, without calling anything; its master key is the key of the model server.
+model_list:
+{% for model in onlydev_model_server_settings.models %}
+  - model_name: {{ model.model_name | to_json }}
+    litellm_params: {model: {{ ('openai/' ~ model.model_name) | to_json }}, mock_response: {{ model.mock_response | string | to_json }}}
+{% endfor %}
+general_settings: {master_key: os.environ/LITELLM_MASTER_KEY}

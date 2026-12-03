@@ -37,19 +37,17 @@ infra_secrets:
   #   readers: [pgadmin-laptop]
   # LiteLLM (docs/services/litellm.md, 5.4): the master key of each instance (it starts with
   # sk-), the key of each model server, read by every instance that uses it, and each
-  # provider key of an external instance. For the instances servidor and servidorext:
+  # provider key of an external instance. In DEV, the model server for DEV only (onlydev) reads
+  # the key of its model server too. For the instances servidor and servidorext:
   # - name: litellm-servidor-master-key
   #   group: litellm_hosts
   #   readers: [litellm-servidor]
   # - name: litellm-servidorext-master-key
   #   group: litellm_hosts
   #   readers: [litellm-servidorext]
-  # - name: vllm-qwen-api-key
+  # - name: falso-api-key
   #   group: litellm_hosts
-  #   readers: [litellm-servidor]
-  # - name: stt-api-key
-  #   group: litellm_hosts
-  #   readers: [litellm-servidor]
+  #   readers: [litellm-servidor, onlydev]
   # - name: litellm-servidorext-openrouter-key
   #   group: litellm_hosts
   #   readers: [litellm-servidorext]

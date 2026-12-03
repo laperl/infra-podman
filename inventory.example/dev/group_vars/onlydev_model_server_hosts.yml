@@ -1,0 +1,10 @@
+---
+# EXAMPLE (SPEC 4.13). The real file is inventory/dev/group_vars/onlydev_model_server_hosts.yml
+# in the data repository. The model server for DEV only (roles/onlydev_model_server): LiteLLM
+# answering with mock_response, where vLLM stands on the main server. Refused outside DEV.
+# Order: base, secrets (./deploy.sh secrets), onlydev-model-server, then litellm.
+onlydev_model_server_settings:
+  publish: ["192.168.122.10:18998:4000"]   # the address of the VM: host: and port: in litellm_model_servers
+  secret: falso-api-key                    # the secret: of that model server, with onlydev in readers:
+  models:                                  # what the local instance asks for, and what it answers
+    - {model_name: falso-modelo, mock_response: respuesta falsa}

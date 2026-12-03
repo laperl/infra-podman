@@ -83,7 +83,7 @@ Tmpfs=/var/litellm/cache
 Tmpfs=/var/litellm/prometheus
 # Resource limits (R46), the only place they are written (docs/COMPATIBILITY.md).
 PodmanArgs=--memory=4g --cpus=4
-PidsLimit=512
+PidsLimit=128
 # Quadlet 4.9 has no StopTimeout= key: what podman waits before it kills it.
 PodmanArgs=--stop-timeout=70
 

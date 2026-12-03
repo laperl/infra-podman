@@ -19,7 +19,7 @@ Fuentes de lo que dice este documento:
 | Nombres | De código `litellm`; corto `litellm`. Instancias: `servidor` (local) y `servidorext` (externa), apartado 2 |
 | Imagen | `ghcr.io/berriai/litellm`, la oficial, en GHCR; sin suscripción. **Línea LTS 1.108** (soporte largo): `# track: v1.108.21 line: v1.108`: avisa de cada parche de la línea (apartado 7). Digest del índice calculado por el operador el 2026-11-30 con `skopeo inspect --raw \| sha256sum`, con `linux/amd64` y `linux/arm64` |
 | Usuario del contenedor | `root` dentro del contenedor, con `docker/prod_entrypoint.sh` como entrada (comprobado por el operador con `skopeo inspect --config`). Sin root en la máquina: ese root es `svc_runner`. Sin `User=` ni `UserNS=` |
-| Endurecimiento | `DropCapability=all`, `NoNewPrivileges=true` y `ReadOnly=true` con carpetas temporales para lo que escribe al arrancar (la interfaz web, sus recursos y la caché), que LiteLLM documenta. 🔍 Lo comprueba `lifecycle`: si no arranca así, se pide una excepción antes de escribirla |
+| Endurecimiento | `DropCapability=all`, `NoNewPrivileges=true` y `ReadOnly=true` con carpetas temporales para lo que escribe al arrancar (la interfaz web, sus recursos y la caché), que LiteLLM documenta. **Comprobado en `lifecycle`** con Podman 4.9.3: arranca y atiende así, sin capacidades, como el root de la imagen y sin poder escribir en `/app` |
 | Contrato | `database: none` en la 4a (`postgres` en la 4b), `providers: []` (vLLM y el STT no son instancias de la plataforma: se llega a ellos saliendo, apartado 3), `egress: true` |
 | Entrada | HTTP en el 4000 dentro del contenedor. En producción, `127.0.0.1:18130` (local) y `127.0.0.1:18131` (externa), con `tailscale serve` en los mismos puertos; en DEV, `17130` y `17131` (R63) |
 | Salud | `GET /health/readiness`: listo para atender; en la 4b responde 503 si no llega a su base. Sin autenticación. La pregunta la hace el Python de la imagen (`/app/.venv/bin/python`): no trae `curl` ni `wget`. **No pregunta a los modelos:** si vLLM se cae, LiteLLM no tiene la culpa y no debe reiniciarse (apartado 6) |
@@ -28,7 +28,7 @@ Fuentes de lo que dice este documento:
 | Copias | Nada en la 4a: `litellm_backup_available: {}`. La configuración está en el repo y en tu inventario |
 | Primer arranque | Sin base, sin migraciones y sin tareas programadas |
 | Registros | En la salida estándar, al journal (R60). En JSON, nivel `INFO`: una línea por petición (ruta, código, cliente), **sin los prompts**. Configurable por instancia (apartado 6) |
-| Métricas | Las de Prometheus de LiteLLM, en un puerto propio dentro del contenedor (`PROMETHEUS_METRICS_PORT`, desde la v1.101.0) que se publica en `127.0.0.1`: 18135 y 18136 en producción, 17135 y 17136 en DEV. 🔍 Que estén en la versión libre lo comprueba `lifecycle`: la página no lo dice, pero su lista de precios las pone en la versión gratuita |
+| Métricas | Las de Prometheus de LiteLLM, en un puerto propio dentro del contenedor (`--prometheus_metrics_port`, desde la v1.101.0) que se publica en `127.0.0.1`: 18135 y 18136 en producción, 17135 y 17136 en DEV. **Comprobado en `lifecycle`:** están en la versión libre y se sirven en **`/metrics/`, con la barra final** (`/metrics` solo redirige), sin las etiquetas de quién llama |
 | Navegador | Nada: la interfaz web está apagada (apartado 4) |
 | ¿Siempre en marcha? | Sí: es la entrada de los agentes y de los clientes |
 | Recursos | Como la instalación de hoy: 4 GB de memoria y 4 CPU por instancia, un proceso (`NUM_WORKERS=1`). El límite de procesos se mide en DEV |
@@ -77,9 +77,9 @@ vLLM y el reconocimiento de voz corren en Docker, fuera de la plataforma, y hoy 
 
 - **Imagen por digest y en la línea LTS.** En 2026 LiteLLM sufrió dos ataques a su cadena de publicación. El de octubre publicó imágenes con malware en GHCR con los tags `v1.107.0`, `latest`, `main-latest` y `main-stable`, firmadas con la propia clave del proyecto. Una etiqueta no garantiza el contenido; un digest, sí.
 - **La interfaz web y la documentación de la API, apagadas:** `DISABLE_ADMIN_UI=True`, `NO_DOCS=True` y `NO_OPENAPI=True`. Sin base de datos, la interfaz no sirve para casi nada: pide una base conectada para las claves y los gastos. Se revisa en la 4b.
-- **Nada sale salvo las peticiones a los modelos:** `LITELLM_OFFLINE_MODE=true` (por ejemplo, la tabla de precios que descargaría de GitHub al arrancar) y `LITELLM_TELEMETRY_DISABLED=true`. 🔍 Que existan en la v1.108 lo comprueba `lifecycle`.
+- **Nada sale salvo las peticiones a los modelos:** `LITELLM_OFFLINE_MODE=true` (por ejemplo, la tabla de precios que descargaría de GitHub al arrancar) y `LITELLM_TELEMETRY_DISABLED=true`. Las dos existen en la documentación de la v1.108 ([referencia](https://docs.litellm.ai/docs/proxy/config_settings)) y `lifecycle` comprueba que arranca con ellas.
 - **Ningún prompt en los registros:** nivel `INFO` y `turn_off_message_logging: true`, que impide mandarlos a cualquier destino de registros que se añada.
-- **Filtro antes de salir, en la instancia externa:** el filtro de contenido de LiteLLM, sin piezas nuevas, con `BLOCK`: la petición se rechaza con un 400 que dice qué ha encontrado, y decides tú si la anonimizas o usas el modelo local. Expresiones regulares para IBAN, DNI y NIE, tarjetas, correos, teléfonos y claves (AWS, GitHub). 🔍 Que esté en la versión libre lo comprueba `lifecycle`.
+- **Filtro antes de salir, en la instancia externa:** el filtro de contenido de LiteLLM, sin piezas nuevas, con `BLOCK`: la petición se rechaza con un 400 que dice qué ha encontrado, y decides tú si la anonimizas o usas el modelo local. Expresiones regulares para IBAN, DNI y NIE, tarjetas, correos, teléfonos y claves (AWS, GitHub). **Comprobado en `lifecycle`:** está en la versión libre, y un IBAN, un DNI o un correo reciben el 400.
   - **No detecta nombres de persona.** Eso necesitaría Presidio, de Microsoft: funciona en inglés y español, y el catalán tiene modelos de spaCy pero no viene preparado. Exigiría mantener una imagen propia y pasar el idioma en cada llamada, y el propio proyecto avisa de que no garantiza encontrarlo todo. Queda en el [`ROADMAP.md`](../ROADMAP.md) para cuando un cliente lo pida.
 - **La clave maestra empieza por `sk-`** y es de administrador: quien la tiene usa todos los modelos de esa instancia. Una por instancia. Se crea nueva al migrar: la de la instalación anterior pudo viajar sin cifrar por tu red local.
 - **Sin cabeceras de proxy de confianza** (`trusted_proxy_ranges: []`): `tailscale serve` reenvía TCP, sin cabeceras con la IP del cliente.
@@ -169,7 +169,7 @@ litellm_instances:
 | `log_level` | `INFO` | Una línea por petición, sin prompts. Bájalo a `WARNING` si hay demasiados |
 | `request_timeout` | 600 s | El de LiteLLM es de 6000 s |
 | `graceful_shutdown` | 60 s | Deja terminar las respuestas en curso al parar; el `TimeoutStopSec` de la unidad va a la par |
-| `workers`, `memory`, `cpus`, `pids_limit` | 1, `4g`, 4, se mide en DEV | R46 |
+| `workers`, `memory`, `cpus`, `pids_limit` | 1, `4g`, 4, 128 (medido en DEV el 2026-12-03: unos 800 MB y de 13 a 15 procesos por instancia) | R46 |
 | `metrics` | activadas en el 4001 de dentro, sin las etiquetas que identifican a quien llama | El cuadro de mando (apartado 6) |
 | `guardrails` | ninguno | Los filtros que se aplican a todas las peticiones de la instancia. El rol trae `personal-data` (apartado 4); sus patrones son un parámetro |
 | `litellm_settings_extra`, `router_settings_extra`, `general_settings_extra` | vacíos | Cualquier otra opción de LiteLLM sin tocar el rol. Lo de seguridad no se puede sobrescribir |
@@ -186,13 +186,22 @@ Todos en KeePassXC, en el portátil. `./deploy.sh secrets` los lleva al servidor
 | La de cada servidor de modelos | `<instalación>/<nombre del servidor>-api-key` | Las instancias de la máquina con modelos en ese servidor |
 | La de cada proveedor externo (`keys:`) | `<instalación>/litellm-<instancia>-<proveedor>-key` | Esa instancia |
 
-- **Como variable de entorno, no como fichero.** LiteLLM solo lee sus claves del entorno (`os.environ/…`). Es la excepción que admite SPEC 4.5: van como secretos de Podman de tipo variable (`Secret=…,type=env`). 🔍 Que el valor no aparezca en `podman inspect` lo comprueba `lifecycle`.
+- **Como variable de entorno, no como fichero.** LiteLLM solo lee sus claves del entorno (`os.environ/…`). Es la excepción que admite SPEC 4.5: van como secretos de Podman de tipo variable (`Secret=…,type=env`). **Lo que vio `lifecycle`:** con Podman 4.9.3, `podman inspect` del contenedor **sí enseña su valor** (Podman 5 lo oculta). Aceptado (apartado 12, R66). No aparece en la unidad, en el `config.yaml`, en la salida de Ansible ni en el journal.
 - **Una clave de proveedor por instancia:** puedes revocar la de un cliente sin tocar las demás, y el proveedor te enseña el gasto de cada una.
 - **Rotar:** en KeePassXC y `./deploy.sh secrets --rotate <entrada> --limit servidor`; después reiniciar la instancia (la lee al arrancar).
 
 ## 6. Observabilidad
 
 - **Su cuadro de mando** (R65): `roles/litellm/files/dashboards/litellm.json`, en la pestaña «Dashboards» de `/vmui`. Peticiones, errores y tiempos por modelo y por instancia, con sus métricas.
+- **Sus métricas llegan al almacén** si las añades a `obs_agent_extra_targets` de la máquina ([`OBSERVABILITY.md`](../OBSERVABILITY.md), apartado 4), una por instancia, con el nombre de la instancia como `job`: el cuadro de mando separa por él.
+
+  ```yaml
+  obs_agent_extra_targets:
+    - {job: litellm-servidor, target: "127.0.0.1:18135", path: /metrics/}
+    - {job: litellm-servidorext, target: "127.0.0.1:18136", path: /metrics/}
+  ```
+
+  Con la barra final: `/metrics` solo redirige a `/metrics/` (lo vio `lifecycle`). Después, `./deploy.sh apply obs-agent --limit servidor`. Las métricas no llevan quién llama (`prometheus_exclude_labels`), y su puerto no pide clave: por eso solo se publica en `127.0.0.1` y no va en `tailscale_serve`.
 - **La salud de cada modelo** se vigila ahí y con `check`, no con el healthcheck: si vLLM está cargando, LiteLLM sigue sano.
 - **Sus búsquedas de logs** en VictoriaLogs (`/select/vmui/`):
 
@@ -202,7 +211,7 @@ Todos en KeePassXC, en el portátil. `./deploy.sh secrets` los lleva al servidor
   | Los errores de las dos | `_SYSTEMD_USER_UNIT:~"prod-litellm-.*" AND (error OR exception)` |
   | Lo que el filtro bloqueó | `_SYSTEMD_USER_UNIT:"prod-litellm-servidorext.service" AND "Content blocked"` |
 
-  🔍 La forma exacta de los campos en JSON se ajusta con lo que escriba la v1.108 en DEV.
+  **Comprobado en `lifecycle`:** una línea JSON por evento, con `message`, `level`, `timestamp`, `component` y `logger`, y sin el texto de los prompts. Las búsquedas de arriba buscan en el texto de la línea.
 - **Los avisos a partir de los logs** (errores por instancia cada 5 minutos como métrica del cuadro, y alertas) necesitan `vmalert`: queda con las alertas en el [`ROADMAP.md`](../ROADMAP.md).
 
 ## 7. Actualizaciones
@@ -210,7 +219,7 @@ Todos en KeePassXC, en el portátil. `./deploy.sh secrets` los lleva al servidor
 - **Se sigue la línea LTS 1.108:** `image-updates` avisa de cada parche de esa línea (LiteLLM los saca casi a diario, así que habrá correo casi cada lunes). De una línea nueva solo avisa en la ejecución, sin correo: cambiar de línea es una decisión aparte, con sus notas de versión.
 - **Al pasar de la 1.105 a la 1.108** (las notas de la v1.108.0):
   - `enforce_fallback_model_access` pasa a `true`, y el proxy no arranca si no puede cargar un destino de registros configurado. Hoy no se usa ninguno de los dos.
-  - Los modelos de OpenRouter salen de la tabla de precios integrada: `get_model_info("openrouter/…")` da error. 🔍 Afecta a `ext-deepseek-r1`; se prueba en DEV.
+  - Los modelos de OpenRouter salen de la tabla de precios integrada: `get_model_info("openrouter/…")` da error. Afecta a `ext-deepseek-r1`: `lifecycle` no lo puede probar (no sale a OpenRouter); se prueba en el servidor al migrar.
   - `refusal` pasa a `message.refusal`: afecta a los clientes que lo lean.
 - **Vuelta atrás:** el tag anterior y `apply` (no migra nada en la 4a).
 
@@ -239,3 +248,37 @@ La unidad nueva no choca con la vieja: escucha en `127.0.0.1:18130` y `18131`; l
 - **La red del host:** apartado 3.
 - **Gestionar vLLM, el STT o ComfyUI desde Ansible:** corren en Docker, fuera de la plataforma (SPEC 8). Pasarlos a Quadlet es otra decisión.
 - **Anonimizar nombres de persona:** apartado 4.
+
+## 11. Instalar, comprobar y empezar de cero
+
+**El orden:**
+
+1. **En el servidor de modelos**, una vez: que publique también en el puente de Docker y pida clave (apartado 3).
+2. **En tu inventario** (`litellm_hosts.yml`): la máquina en el grupo `litellm_hosts`, `litellm_model_servers` y las instancias (apartado 5; ejemplo en `inventory.example/prod/group_vars/litellm_hosts.yml`).
+3. **Los secretos:** sus líneas en `infra_secrets`, sus entradas en KeePassXC ([`SECRETS_INVENTORY.md`](../SECRETS_INVENTORY.md)) y `./deploy.sh secrets --limit servidor`.
+4. **`./deploy.sh plan litellm --limit servidor`** y después **`apply`**. Ningún `apply` de LiteLLM corta otra aplicación.
+
+**En DEV no hay vLLM.** El servidor de modelos solo para DEV lo sustituye: es el propio LiteLLM, con modelos que responden sin llamar a nada (`mock_response`) y que piden su clave, como vLLM. Se declara en `group_vars/onlydev_model_server_hosts.yml` (ejemplo en `inventory.example/dev/`), con la IP de la VM, y va antes que LiteLLM: `./deploy.sh apply onlydev-model-server --env dev --limit <vm>`. Se niega con `--env prod`. El CI usa el mismo.
+
+**Qué comprueba cada `apply`:**
+
+- que cada instancia pasa su comprobación de salud;
+- que LiteLLM sirve los modelos del inventario, preguntándoselo a él;
+- que llega a cada servidor de modelos **desde dentro del contenedor**, por el mismo camino que sus modelos (si no, avisa y sigue).
+
+A mano: [`OPERATIONS.md`](../OPERATIONS.md), apartados 1 y 4, y `./deploy.sh plan check --limit servidor`, que debe acabar en `RESUMEN: todo correcto`.
+
+**Empezar de cero** con una instancia: no guarda datos en la fase 4a.
+
+1. `./deploy.sh apply litellm --limit servidor --purge <instancia>`. Borra su configuración, su red de salida y sus secretos propios (la clave maestra y las de sus proveedores). Las claves de los servidores de modelos se quedan, porque las comparten las instancias de la máquina.
+2. Vuelve a crear sus secretos (`./deploy.sh secrets --limit servidor`).
+3. `apply`.
+
+**Retirarla sin borrar nada:** `--retire <instancia>`. Se va el contenedor; su configuración y sus secretos se quedan.
+
+## 12. Lo que vio `lifecycle` (2026-12-02)
+
+Las dos cosas se aceptan (R66, decisión del operador del 2026-12-02):
+
+- **Los secretos en `podman inspect`:** con Podman 4.9.3 (el del servidor), `podman inspect` del contenedor enseña el valor de los secretos `type=env`. Solo puede hacerlo `svc_runner` (o root), que ya puede leer los secretos de Podman, guardados sin cifrar (SPEC 4.5, riesgo conocido), y el entorno del proceso. En Podman 5 ya no se ve. **Nunca pegues un `podman inspect` de LiteLLM** en un chat, una incidencia o un log: usa `--format` con lo que necesites.
+- **La interfaz web:** con `DISABLE_ADMIN_UI=True`, la v1.108 sigue sirviendo sus páginas en `/ui/`, pero no deja entrar: el inicio de sesión responde 401, también con la clave maestra. Se revisa en la fase 4b.

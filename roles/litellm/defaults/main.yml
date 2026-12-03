@@ -126,11 +126,11 @@ litellm_metrics: "{{ litellm_item.metrics | default(true) }}"
 # Uvicorn workers (--num_workers). One per container: scale with instances, not workers.
 litellm_workers: "{{ litellm_item.workers | default(1) }}"
 # Resource limits (R46), as the installation it replaces. Podman 4.9 has no Memory= key:
-# memory and CPU go through PodmanArgs (docs/COMPATIBILITY.md). pids_limit to be measured
-# in DEV (docs/services/litellm.md).
+# memory and CPU go through PodmanArgs (docs/COMPATIBILITY.md). Measured in DEV with Podman 6
+# on 2026-12-03: about 800 MB and 13 to 15 processes per instance.
 litellm_memory: "{{ litellm_item.memory | default('4g') }}"
 litellm_cpus: "{{ litellm_item.cpus | default('4') }}"
-litellm_pids_limit: "{{ litellm_item.pids_limit | default(512) }}"
+litellm_pids_limit: "{{ litellm_item.pids_limit | default(128) }}"
 
 # Inside the container: LiteLLM's port, its metrics port, and where it reads its
 # configuration (a folder, never a single file: docs/COMPATIBILITY.md).
@@ -162,6 +162,12 @@ litellm_other_pairs: "{{ litellm_pairs | rejectattr('0', 'match', '^pg-') | reje
 # <env>-<entry>. They reach the container as environment variables (SPEC 4.5, R66).
 litellm_master_secret_entry: "{{ litellm_short }}-{{ litellm_instance }}-master-key"
 litellm_secrets: "{{ litellm_item | litellm_secret_env(litellm_model_servers, litellm_master_secret_entry) }}"
+
+# The model servers its models use, each {name, url}: what main.yml asks from inside the
+# container (the list of models of its API, any HTTP answer is good).
+litellm_probed: >-
+  {{ litellm_model_servers | selectattr('name', 'in', litellm_item | litellm_used_servers)
+     | map('litellm_probe_url') | list }}
 
 # Nothing to add to the daily backup in phase 4a: no volume. Its configuration is in this
 # repository and in the operator's inventory.

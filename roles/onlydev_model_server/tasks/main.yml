@@ -1,0 +1,77 @@
+---
+# The model server for DEV only (defaults/main.yml). Refused outside DEV.
+
+- name: Check the settings of the model server for DEV
+  ansible.builtin.assert:
+    that:
+      - infra_env == 'dev'
+      - onlydev_model_server_state in ['present', 'absent']
+      - onlydev_model_server_settings is mapping
+      - onlydev_model_server_settings.keys() | difference(['publish', 'secret', 'models']) | length == 0
+      - onlydev_model_server_settings.publish is sequence and onlydev_model_server_settings.publish is not string
+      - onlydev_model_server_settings.publish | length > 0
+      - onlydev_model_server_settings.publish | map('string') | select('match', '^[0-9.]+:[0-9]+:4000$') | list | length
+        == onlydev_model_server_settings.publish | length
+      - onlydev_model_server_settings.secret is match('^[a-z0-9][a-z0-9-]*$')
+      - onlydev_model_server_settings.models | length > 0
+      - onlydev_model_server_settings.models | selectattr('model_name', 'defined') | selectattr('mock_response', 'defined') | list | length
+        == onlydev_model_server_settings.models | length
+    fail_msg: >-
+      onlydev_model_server_settings (roles/onlydev_model_server/defaults/main.yml): only in DEV (--env dev);
+      only the keys publish, secret and models (onlydev_model_server_state goes outside it, at the top level);
+      publish like ["192.168.122.194:18998:4000"]; secret the name of an entry of infra_secrets;
+      models each {model_name, mock_response}.
+    quiet: true
+
+- name: Read the service user
+  ansible.builtin.include_role:
+    name: service_user
+
+- name: Set the home of the service user
+  ansible.builtin.set_fact:
+    onlydev_model_server_service_home: "{{ service_user_home }}"
+
+- name: Require its key
+  ansible.builtin.include_role:
+    name: podman_secrets
+  vars:
+    podman_secrets_reader: "{{ onlydev_model_server_id }}"
+    podman_secrets_required: ["{{ infra_env }}-{{ onlydev_model_server_settings.secret }}"]
+  when: onlydev_model_server_state == 'present'
+
+- name: Create the folder of its configuration
+  ansible.builtin.file:
+    path: "{{ onlydev_model_server_config_dir }}"
+    state: directory
+    owner: "{{ service_user }}"
+    group: "{{ service_user }}"
+    mode: "0700"
+  become: true
+  when: onlydev_model_server_state == 'present'
+
+- name: Write its config.yaml
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: "{{ onlydev_model_server_config_dir }}/config.yaml"
+    owner: "{{ service_user }}"
+    group: "{{ service_user }}"
+    mode: "0600"
+  become: true
+  when: onlydev_model_server_state == 'present'
+
+- name: Hash its configuration, for its unit
+  ansible.builtin.set_fact:
+    onlydev_model_server_config_hash: "{{ lookup('ansible.builtin.template', 'config.yaml.j2') | hash('sha256') }}"
+  when: onlydev_model_server_state == 'present'
+
+- name: Deploy with quadlet_deploy
+  ansible.builtin.include_role:
+    name: quadlet_deploy
+  vars:
+    quadlet_deploy_units: "{{ onlydev_model_server_quadlet_units }}"
+    quadlet_deploy_images:
+      - "{{ onlydev_model_server_image }}"
+    quadlet_deploy_wait_healthy:
+      - "{{ onlydev_model_server_name }}"
+    quadlet_deploy_health_retries: 36
+    quadlet_deploy_state: "{{ onlydev_model_server_state }}"

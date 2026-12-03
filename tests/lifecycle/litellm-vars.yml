@@ -1,0 +1,33 @@
+---
+# Extra variables of the litellm job (docs/services/litellm.md, R66): one model server and two
+# instances, the local ci and the external ciext. Only this job declares them. Fictitious
+# names only; the secrets are made in the job with random values.
+#
+# The model server is not vLLM: the model server for DEV only (playbooks/onlydev-model-server.yml),
+# LiteLLM itself answering with mock_response and asking for its key. It publishes on the
+# Docker bridge of the runner (172.17.0.1), as vLLM does on the main server (section 3 of the page).
+onlydev_model_server_settings:
+  publish: ["172.17.0.1:18998:4000"]
+  secret: ci-server-api-key
+  models:
+    - {model_name: ci-model, mock_response: ci answer}
+litellm_model_servers:
+  - {name: ci-server, host: 172.17.0.1, port: 18998, secret: ci-server-api-key}
+litellm_instances:
+  # Local: only its model server, no keys of third parties.
+  - name: ci
+    networking:
+      inbound: {publish: ["127.0.0.1:17130:4000", "127.0.0.1:17135:4001"]}
+      egress: ["172.17.0.1/32"]
+    models:
+      - {model_name: ci-model, server: ci-server, litellm_params: {model: hosted_vllm/ci-model}}
+  # External: a provider key and the filter of personal data. Its model never leaves the
+  # runner: mock_response answers before any call.
+  - name: ciext
+    networking:
+      inbound: {publish: ["127.0.0.1:17131:4000", "127.0.0.1:17136:4001"]}
+      egress: true
+    keys: {EXT_CI_API_KEY: litellm-ciext-ext-key}
+    guardrails: [personal-data]
+    models:
+      - {model_name: ext-ci, key: EXT_CI_API_KEY, litellm_params: {model: openai/ext-ci, mock_response: ext answer}}

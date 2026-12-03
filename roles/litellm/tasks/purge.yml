@@ -19,14 +19,30 @@
     state: absent
   become: true
 
-- name: Delete its own secrets
-  containers.podman.podman_secret:
-    name: "{{ infra_env }}-{{ item }}"
-    state: absent
+# With the podman command, as the other read-only checks: lifecycle tests it without the
+# containers.podman collection (it only installs ansible-core).
+- name: Find which of its own secrets exist
+  ansible.builtin.command:
+    cmd: podman secret exists {{ infra_env }}-{{ item }}
   loop: "{{ [litellm_master_secret_entry] + ((litellm_item.get('keys') or {}).values() | list) }}"
   environment: "{{ service_user_env }}"
   become: true
   become_user: "{{ service_user }}"
+  register: litellm_purge_secrets
+  changed_when: false
+  failed_when: litellm_purge_secrets.rc not in [0, 1]
+  check_mode: false
+
+- name: Delete its own secrets
+  ansible.builtin.command:
+    cmd: podman secret rm {{ infra_env }}-{{ item.item }}
+  loop: "{{ litellm_purge_secrets.results | selectattr('rc', 'equalto', 0) | list }}"
+  loop_control:
+    label: "{{ infra_env }}-{{ item.item }}"
+  environment: "{{ service_user_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  changed_when: true
 
 - name: Say what is left to do
   ansible.builtin.debug:

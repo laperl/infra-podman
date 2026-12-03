@@ -2,9 +2,10 @@
 # What the operator would check by hand on the observability store (SPEC 4.8, R62), on the
 # runner as in DEV. Usage: check-obs_store.sh <step>
 #   running      both containers up, hardened, on 127.0.0.1 only, with the retention of the
-#                inventory, their data in the folder of the store and the dashboard of the
-#                inventory served (R65)
-#   no-dashboard the dashboard is gone from /vmui and from its folder, after an apply without it
+#                inventory, their data in the folder of the store, and the dashboard of the
+#                inventory and the one of a role (LiteLLM) served (R65)
+#   no-dashboard the dashboard of the inventory is gone from /vmui and from its folder, after
+#                an apply without it; only those of the roles are left
 #   write        one metric and one log line go in and can be read back
 #   kept         the metric and the log line of "write" are still there (after a restart)
 #   destroyed    container units gone, data folder kept (SPEC 4.2)
@@ -63,6 +64,7 @@ case ${1:?step} in
     [[ $(sudo stat -c %U "$dir/logs") == svc_runner ]] || fail "$dir/logs is not owned by svc_runner"
     # The dashboard of the inventory (R65) is in the Dashboards tab of /vmui.
     has_dashboard 'CI dashboard' || fail "the CI dashboard is not served: $(curl -sS "$vm/vmui/custom-dashboards")"
+    has_dashboard 'LiteLLM' || fail "the dashboard of the role litellm is not served: $(curl -sS "$vm/vmui/custom-dashboards")"
     echo "ok: running, hardened, only on 127.0.0.1, retention 1y and 90d, data in $dir, its dashboard served"
     ;;
   write)
@@ -102,7 +104,9 @@ case ${1:?step} in
     folder=$home/.config/infra-podman/$metrics/dashboards
     ! has_dashboard 'CI dashboard' || fail "the CI dashboard is still served"
     sudo test -d "$folder" || fail "no dashboards folder $folder"
-    [[ -z $(sudo find "$folder" -name '*.json') ]] || fail "dashboards left in $folder: $(sudo ls "$folder")"
+    left=$(sudo find "$folder" -name '*.json' -printf '%f\n' | sort | tr '\n' ' ')
+    roles=$(find "$here/../../roles" -path '*/files/dashboards/*.json' -printf '%f\n' | sort | tr '\n' ' ')
+    [[ $left == "$roles" ]] || fail "dashboards in $folder: '$left', expected only those of the roles: '$roles'"
     echo "ok: a dashboard no longer declared is gone"
     ;;
   *) fail "unknown step $1" ;;

@@ -16,7 +16,7 @@
 # A push to main and a manual run ("Run workflow") run every job.
 # Patterns: shell-style, and * also crosses /: roles/pgadmin/* is the whole role.
 
-jobs: [base, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent]
+jobs: [base, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent, litellm]
 
 # The paths of "on: pull_request" in lifecycle.yml, with ** written *.
 watched:
@@ -64,9 +64,8 @@ images:
   vmagent_image: [obs-agent]
   node_exporter_image: [obs-agent]
   fluentbit_image: [obs-agent]
-  # LiteLLM's job arrives with its third pull request (docs/services/ADD_APP.md, 5): until then a new
-  # digest runs no job, and the operator tries it in DEV.
-  litellm_image: []
+  # The litellm job also runs its model server from this same image.
+  litellm_image: [litellm]
 
 rules:
   - name: base
@@ -87,7 +86,12 @@ rules:
   # Every job but base installs Quadlet units with it, the observability store too.
   - name: Installing Quadlet units
     paths: [roles/quadlet_deploy/*]
-    jobs: [postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent]
+    jobs: [postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent, litellm]
+
+  # LiteLLM needs its secrets, and no PostgreSQL.
+  - name: Secrets of the applications
+    paths: [roles/podman_secrets/*]
+    jobs: [litellm]
 
   - name: PostgreSQL tests
     paths:
@@ -164,7 +168,7 @@ rules:
   - name: Backup server and its copy, and the observability store that also uses tailscale_serve
     paths:
       - roles/tailscale_serve/*
-    jobs: [backup-copy, obs-store, obs-agent]
+    jobs: [backup-copy, obs-store, obs-agent, litellm]
 
   - name: Backup server and its copy
     paths:
@@ -180,4 +184,15 @@ rules:
       - playbooks/check.yml
       - tests/lifecycle/check-operations.sh
       - docs/OPERATIONS.md
-    jobs: [firefly, pgadmin, firefly_importer, backup-copy, obs-store, obs-agent]
+      - playbooks/files/machine-report.py
+    jobs: [firefly, pgadmin, firefly_importer, backup-copy, obs-store, obs-agent, litellm]
+
+  - name: LiteLLM
+    paths:
+      - roles/litellm/*
+      - playbooks/litellm.yml
+      - roles/onlydev_model_server/*
+      - playbooks/onlydev-model-server.yml
+      - tests/lifecycle/check-litellm.sh
+      - tests/lifecycle/litellm-*
+    jobs: [litellm]

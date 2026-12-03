@@ -1,0 +1,23 @@
+{
+  "title": "LiteLLM",
+  "rows": [
+    {
+      "title": "Peticiones (por instancia: el job de su puerto de métricas en obs_agent_extra_targets)",
+      "panels": [
+        {"title": "Peticiones por segundo", "description": "Las que llegan a cada instancia, con cualquier respuesta", "width": 6,
+         "expr": ["sum by (job) (rate(litellm_proxy_total_requests_metric_total[5m]))"]},
+        {"title": "Fallos por segundo", "description": "Las que terminan en error, por tipo de error. Un 400 del filtro de datos personales cuenta aquí", "width": 6,
+         "expr": ["sum by (job, exception_class) (rate(litellm_proxy_failed_requests_metric_total[5m]))"]}
+      ]
+    },
+    {
+      "title": "Modelos",
+      "panels": [
+        {"title": "Peticiones por modelo", "width": 6,
+         "expr": ["sum by (job, requested_model) (rate(litellm_proxy_total_requests_metric_total[5m]))"]},
+        {"title": "Tiempo de respuesta (p95)", "description": "De la llegada al final, por modelo", "unit": "s", "width": 6,
+         "expr": ["histogram_quantile(0.95, sum by (le, job, requested_model) (rate(litellm_request_total_latency_metric_bucket[5m])))"]}
+      ]
+    }
+  ]
+}

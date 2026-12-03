@@ -13,6 +13,9 @@ Input, as JSON in the environment variable MACHINE_REPORT_INPUT:
   declared  the instances the inventory declares for this machine, as <short>-<name>,
             "backup" and, on the machine of the observability store, "obs"
   secrets   names of the Podman secrets the inventory installs on this machine
+  outside   services outside the platform that an application of this machine needs, each
+            {name, host, port, path, app}: today the model servers of LiteLLM (R66). Any
+            HTTP answer to <path>/models counts as up, a 401 too
 """
 from __future__ import annotations
 
@@ -21,6 +24,8 @@ import json
 import os
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 
 STATUS_DIR = os.environ.get("INFRA_BACKUP_STATUS_DIR", "/var/lib/infra-podman/backup-status")
 MANAGED = "label=infra.managed-by=infra-podman"
@@ -67,6 +72,22 @@ def read_lines(path: str) -> list[str]:
             return [line.strip() for line in handle if line.strip() and not line.startswith("#")]
     except OSError:
         return []
+
+
+def probe(outside: list[dict]) -> list[dict]:
+    """Each service outside the platform, with answered: true when it gives any HTTP answer."""
+    found = []
+    for service in outside:
+        url = f"http://{service.get('host')}:{service.get('port')}{str(service.get('path', '/v1')).rstrip('/')}/models"
+        try:
+            urllib.request.urlopen(url, timeout=5).close()
+            answered = True
+        except urllib.error.HTTPError:
+            answered = True
+        except (OSError, ValueError):
+            answered = False
+        found.append({**service, "answered": answered})
+    return found
 
 
 def collect() -> dict:
@@ -240,6 +261,17 @@ def report(data: dict, host: str, env: str, declared: list[str], secrets: list[s
     if not data["timers"]:
         lines.append("  ninguna")
 
+    outside = data.get("outside") or []
+    if outside:
+        lines.append("SERVICIOS DE FUERA (no son de la plataforma; una aplicación los necesita)")
+    for service in outside:
+        where = f"{service.get('host')}:{service.get('port')}"
+        if service.get("answered"):
+            lines.append(f"  {service.get('name')} en {where} (para {service.get('app')}): responde")
+        else:
+            lines.append(f"  {service.get('name')} en {where} (para {service.get('app')}): NO RESPONDE")
+            problems.append(f"{service.get('name')} ({where}) no responde: lo necesita {service.get('app')}")
+
     lines.append("REDES")
     for network in sorted(data["networks"], key=lambda item: item.get("name", "")):
         subnets = ", ".join(subnet.get("subnet", "?") for subnet in network.get("subnets") or [])
@@ -312,7 +344,9 @@ def report(data: dict, host: str, env: str, declared: list[str], secrets: list[s
 
 def main() -> int:
     given = json.loads(os.environ.get("MACHINE_REPORT_INPUT") or "{}")
-    lines, _ = report(collect(), given.get("host", "?"), given.get("env", "?"),
+    data = collect()
+    data["outside"] = probe(given.get("outside", []))
+    lines, _ = report(data, given.get("host", "?"), given.get("env", "?"),
                       given.get("declared", []), given.get("secrets", []))
     print("\n".join(lines))
     return 0
