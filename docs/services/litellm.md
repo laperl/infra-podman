@@ -169,7 +169,7 @@ litellm_instances:
 | `log_level` | `INFO` | Una línea por petición, sin prompts. Bájalo a `WARNING` si hay demasiados |
 | `request_timeout` | 600 s | El de LiteLLM es de 6000 s |
 | `graceful_shutdown` | 60 s | Deja terminar las respuestas en curso al parar; el `TimeoutStopSec` de la unidad va a la par |
-| `workers`, `memory`, `cpus`, `pids_limit` | 1, `4g`, 4, se mide en DEV | R46 |
+| `workers`, `memory`, `cpus`, `pids_limit` | 1, `4g`, 4, 128 (medido en DEV el 2026-12-03: unos 800 MB y de 13 a 15 procesos por instancia) | R46 |
 | `metrics` | activadas en el 4001 de dentro, sin las etiquetas que identifican a quien llama | El cuadro de mando (apartado 6) |
 | `guardrails` | ninguno | Los filtros que se aplican a todas las peticiones de la instancia. El rol trae `personal-data` (apartado 4); sus patrones son un parámetro |
 | `litellm_settings_extra`, `router_settings_extra`, `general_settings_extra` | vacíos | Cualquier otra opción de LiteLLM sin tocar el rol. Lo de seguridad no se puede sobrescribir |

@@ -76,7 +76,7 @@ case $step in
       if "$as" podman exec "$name" sh -c 'touch /app/probe' </dev/null 2>/dev/null; then fail "$name can write in /app"; fi
       [[ $(inspect "$name" '{{.HostConfig.Memory}}') == 4294967296 ]] || fail "$name memory limit: $(inspect "$name" '{{.HostConfig.Memory}}')"
       [[ $(inspect "$name" '{{.HostConfig.NanoCpus}}') == 4000000000 ]] || fail "$name CPU limit: $(inspect "$name" '{{.HostConfig.NanoCpus}}')"
-      [[ $(inspect "$name" '{{.HostConfig.PidsLimit}}') == 512 ]] || fail "$name pids limit: $(inspect "$name" '{{.HostConfig.PidsLimit}}')"
+      [[ $(inspect "$name" '{{.HostConfig.PidsLimit}}') == 128 ]] || fail "$name pids limit: $(inspect "$name" '{{.HostConfig.PidsLimit}}')"
       [[ $(inspect "$name" '{{.Config.StopTimeout}}') == 70 ]] || fail "$name stop timeout: $(inspect "$name" '{{.Config.StopTimeout}}')"
       # shellcheck disable=SC2016  # a Go template, not a shell expansion
       nets=$(inspect "$name" '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}')

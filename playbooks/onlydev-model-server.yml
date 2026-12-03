@@ -3,7 +3,8 @@
 # with mock_response, to try the local instance of LiteLLM without vLLM or a GPU
 # (docs/services/litellm.md, section 11). Refused with --env prod.
 #   ./deploy.sh apply onlydev-model-server --env dev --limit <vm>
-# Remove it: -e onlydev_model_server_state=absent
+# Remove it: onlydev_model_server_state: absent in group_vars/onlydev_model_server_hosts.yml
+# (deploy.sh takes no -e), and apply again.
 
 - name: Model server for DEV only
   hosts: onlydev_model_server_hosts

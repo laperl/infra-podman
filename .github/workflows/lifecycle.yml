@@ -1741,12 +1741,23 @@ jobs:
           tests/lifecycle/playbook.sh -i "$INV" $LL playbooks/onlydev-model-server.yml 2>&1 | tee -a all.log
           curl -fsS http://172.17.0.1:18998/health/liveliness
 
-      - name: The model server for DEV only is refused in prod
+      - name: The model server for DEV only is refused in prod, and with a key it does not know
         run: |
           if ansible-playbook -i "$INV" $LL -e infra_env=prod playbooks/onlydev-model-server.yml --check > refusal.log 2>&1; then
             echo "::error::the model server for DEV only ran with infra_env=prod"; exit 1
           fi
           grep -q 'only in DEV' refusal.log || { cat refusal.log; echo "::error::unexpected refusal"; exit 1; }
+          # A key it does not know is refused, not ignored: the state written inside the settings
+          # by mistake must not pass as if it were applied.
+          python3 -c '
+          import yaml
+          v = yaml.safe_load(open("tests/lifecycle/litellm-vars.yml"))["onlydev_model_server_settings"]
+          v["onlydev_model_server_state"] = "absent"
+          yaml.safe_dump({"onlydev_model_server_settings": v}, open("onlydev-bad.yml", "w"))'
+          if ansible-playbook -i "$INV" $LL -e @onlydev-bad.yml playbooks/onlydev-model-server.yml --check > refusal.log 2>&1; then
+            echo "::error::the model server for DEV only took an unknown key"; exit 1
+          fi
+          grep -q 'only the keys publish, secret and models' refusal.log || { cat refusal.log; echo "::error::unexpected refusal"; exit 1; }
 
       - name: Plan, apply, apply again (zero changes), plan again (zero changes)
         run: |

@@ -33,7 +33,7 @@ litellm_instances:
     # graceful_shutdown: 60      # seconds for the running answers when it stops
     # memory: 4g                 # resource limits (R46)
     # cpus: "4"
-    # pids_limit: 512
+    # pids_limit: 128
     # litellm_settings_extra: {} # any other option of LiteLLM, except what the role fixes
 
   # External: information that may leave. Every model is called ext-..., with a key of keys:.

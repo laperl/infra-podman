@@ -6,6 +6,8 @@
     that:
       - infra_env == 'dev'
       - onlydev_model_server_state in ['present', 'absent']
+      - onlydev_model_server_settings is mapping
+      - onlydev_model_server_settings.keys() | difference(['publish', 'secret', 'models']) | length == 0
       - onlydev_model_server_settings.publish is sequence and onlydev_model_server_settings.publish is not string
       - onlydev_model_server_settings.publish | length > 0
       - onlydev_model_server_settings.publish | map('string') | select('match', '^[0-9.]+:[0-9]+:4000$') | list | length
@@ -16,6 +18,7 @@
         == onlydev_model_server_settings.models | length
     fail_msg: >-
       onlydev_model_server_settings (roles/onlydev_model_server/defaults/main.yml): only in DEV (--env dev);
+      only the keys publish, secret and models (onlydev_model_server_state goes outside it, at the top level);
       publish like ["192.168.122.194:18998:4000"]; secret the name of an entry of infra_secrets;
       models each {model_name, mock_response}.
     quiet: true
