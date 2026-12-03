@@ -1,0 +1,90 @@
+---
+# Phase 4a: LiteLLM, the gateway of AI models, on each machine of litellm_hosts
+# (docs/services/litellm.md, R66), one deployment per item of litellm_instances (R48,
+# docs/services/README.md). Each instance needs the base playbook, its secrets
+# (./deploy.sh secrets) and, on the machine, litellm_model_servers for its local models.
+#   ./deploy.sh plan litellm --env dev --limit <vm>
+# An instance removed from the inventory is never stopped by removing it: it is only
+# reported. Retiring one while it is still declared:
+#   ./deploy.sh apply litellm --retire <name>   (-e litellm_retire=<name>) CI removes every instance with -e litellm_state=absent.
+- name: Instances of LiteLLM
+  hosts: litellm_hosts
+  gather_facts: false
+  tasks:
+    - name: Check the instances of this machine
+      ansible.builtin.assert:
+        that:
+          - litellm_instances is sequence and litellm_instances is not string
+          - litellm_instances | rejectattr('name', 'defined') | list | length == 0
+          - litellm_instances | map(attribute='name') | unique | list | length == litellm_instances | length
+          - litellm_listening | unique | list | length == litellm_listening | length
+          - litellm_retire | default('') | length == 0 or litellm_retire in litellm_instances | map(attribute='name')
+          - litellm_purge | default('') | length == 0 or litellm_purge in litellm_instances | map(attribute='name')
+        fail_msg: >-
+          litellm_instances of {{ inventory_hostname }} (group_vars/litellm_hosts.yml of the data
+          repository): each instance with a name, and neither a name nor an address and port of
+          networking.inbound.publish repeated on the same machine (docs/services/README.md). --retire and
+          --purge only for an instance that is still declared.
+        quiet: true
+      vars:
+        # <address>:<host port> of every instance, without the container port.
+        litellm_listening: >-
+          {{ litellm_instances | map(attribute='networking', default={})
+             | map(attribute='inbound', default={}) | map(attribute='publish', default=[]) | flatten
+             | map('regex_replace', ':[0-9]+$', '') | list }}
+
+    - name: Deploy each instance
+      ansible.builtin.include_role:
+        name: litellm
+      loop: "{{ litellm_instances }}"
+      loop_control:
+        loop_var: litellm_item
+        label: litellm-{{ litellm_item.name }}
+      vars:
+        # litellm_retire <name>: only that one is removed (its configuration and secrets kept); -e litellm_state,
+        # as an extra variable, still wins over this for every instance.
+        litellm_state: >-
+          {{ 'absent' if litellm_item.name in [litellm_retire | default(''), litellm_purge | default('')] else 'present' }}
+        # litellm_purge <name>: retired as above and then its configuration and its own secrets
+        # are deleted (roles/litellm/tasks/purge.yml).
+        litellm_purging: "{{ litellm_item.name == litellm_purge | default('') }}"
+
+    # An instance removed from the inventory is never stopped or removed by removing it:
+    # only reported, on every run (as PostgreSQL's, docs/POSTGRES.md, section 7).
+    - name: Read the service user
+      ansible.builtin.include_role:
+        name: service_user
+
+    - name: Read the LiteLLM instances running on this machine
+      ansible.builtin.command:
+        argv:
+          - podman
+          - ps
+          - --all
+          - --filter
+          - label=infra.component=app
+          - --filter
+          - label=infra.managed-by=infra-podman
+          # JSON, not a Go template: Podman 6 gives .Labels to templates as a list, and
+          # Podman 4.9 has no .Label; in JSON, Labels is a map in both (docs/COMPATIBILITY.md).
+          - --format
+          - json
+      environment: "{{ service_user_env }}"
+      become: true
+      become_user: "{{ service_user }}"
+      register: litellm_found
+      changed_when: false
+      check_mode: false
+
+    - name: Report instances that are not in the inventory (left as they are)
+      ansible.builtin.debug:
+        msg: >-
+          Not in the inventory of {{ inventory_hostname }}, left running as they are:
+          {{ litellm_undeclared | join(', ') }}. To retire one, declare it again
+          and run ./deploy.sh apply litellm --retire <name> (docs/services/INSTALL.md, section 10).
+      when: litellm_undeclared | length > 0
+      vars:
+        litellm_undeclared: >-
+          {{ (litellm_found.stdout | from_json | map(attribute='Labels') | map('dict2items') | flatten(levels=1)
+             | selectattr('key', 'eq', 'infra.app') | map(attribute='value')) | select('match', '^litellm-') | reject('in', litellm_instances
+             | map(attribute='name') | map('regex_replace', '^', 'litellm-') | list) | list }}

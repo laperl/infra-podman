@@ -22,6 +22,7 @@ Cada aplicación tiene un nombre **de código**, que se usa en el repositorio y 
 | Firefly III | `firefly` | **`ff`** | `firefly_short` |
 | pgAdmin 4 | `pgadmin` | **`pgadmin`** | `pgadmin_short` |
 | Firefly III Data Importer | `firefly_importer` | **`ffimport`** | `firefly_importer_short` |
+| LiteLLM (R66) | `litellm` | **`litellm`** | `litellm_short`. La clave de un servidor de modelos, que no es una instancia de la plataforma, es `<servidor>-api-key` ([`services/litellm.md`](services/litellm.md), 5.4) |
 | Backup local y servidor de copias | `backup`, `backup_server` | `backup`, `backup-server` | fijos en sus roles (no van por instancias) |
 | Observabilidad: almacén y agentes (R62) | `obs_store`, `obs_agent` | `obs` | fijo en su rol (no va por instancias): `<entorno>-obs-metrics`, `<entorno>-obs-logs`, `<entorno>-obs-node`, `<entorno>-obs-agent`, `<entorno>-obs-journal`. Del sistema: `infra-podman-obs-gpu.service` y `.timer`, `/etc/tmpfiles.d/infra-podman-journal.conf` |
 
@@ -162,6 +163,7 @@ Cada puerto de la máquina que publica esta plataforma sigue este plan (R63). An
 | x100–x109 | Firefly III (`ff`) | 17100… | 18100… |
 | x110–x119 | pgAdmin (`pgadmin`) | 17110… | 18110… |
 | x120–x129 | Data Importer de Firefly III (`ffimport`) | 17120… | 18120… |
-| x130… | La siguiente aplicación: el siguiente bloque libre | | |
+| x130–x139 | LiteLLM (`litellm`): x130, x131… sus instancias; x135, x136… sus métricas, en el mismo orden | 17130… | 18130… |
+| x140… | La siguiente aplicación: el siguiente bloque libre | | |
 
 **Fuera del plan:** Postgres no tiene puerto (solo su socket). `node_exporter` (9100) y `vmagent` (8429) usan sus puertos conocidos, solo en `127.0.0.1` de cada máquina e iguales en DEV y prod. Todos los puertos del plan están por debajo de los que Linux usa para las conexiones salientes (32768 en adelante), así que no chocan con ellas.

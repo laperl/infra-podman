@@ -8,6 +8,7 @@ infra_apps:
   firefly: ff
   pgadmin: pgadmin
   firefly_importer: ffimport
+  litellm: litellm
 
 # The applications that administer PostgreSQL (R37): the postgres role lets its superuser
 # in over TCP, to every database, only from the network of each pair with an instance of

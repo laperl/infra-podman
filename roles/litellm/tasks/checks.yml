@@ -1,0 +1,12 @@
+---
+# Included by main.yml: everything LiteLLM needs, checked before anything changes, each
+# with what to do about it. Only reads.
+
+# Its master key, the key of each model server it uses and each provider key, each one in
+# infra_secrets with this instance in readers: (docs/services/litellm.md, 5.4).
+- name: Require its secrets
+  ansible.builtin.include_role:
+    name: podman_secrets
+  vars:
+    podman_secrets_reader: "{{ litellm_id }}"
+    podman_secrets_required: "{{ litellm_secrets | map(attribute='entry') | map('regex_replace', '^', infra_env ~ '-') | list }}"

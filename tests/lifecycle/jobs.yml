@@ -64,6 +64,9 @@ images:
   vmagent_image: [obs-agent]
   node_exporter_image: [obs-agent]
   fluentbit_image: [obs-agent]
+  # LiteLLM's job arrives with its third pull request (docs/services/ADD_APP.md, 5): until then a new
+  # digest runs no job, and the operator tries it in DEV.
+  litellm_image: []
 
 rules:
   - name: base

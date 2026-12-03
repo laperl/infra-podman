@@ -13,6 +13,7 @@ infra-podman/                      # tu repo de datos (solo en el portátil, com
         firefly_hosts.yml          # instancias de Firefly III (fase 2)
         pgadmin_hosts.yml          # instancias de pgAdmin 4 (fase 2, R37)
         firefly_importer_hosts.yml # instancias del Data Importer de Firefly (fase 2)
+        litellm_hosts.yml          # servidores de modelos e instancias de LiteLLM (fase 4)
       host_vars/                   # variables de una sola máquina: <alias>.yml
     prod/                          # --env prod, igual
       ...
@@ -30,6 +31,7 @@ infra-podman/                      # tu repo de datos (solo en el portátil, com
 | `group_vars/firefly_hosts.yml` | Las instancias de Firefly III de cada máquina del grupo: nombre, puerto, idioma, navegador del lanzador… Paso a paso en [`docs/services/INSTALL.md`](../docs/services/INSTALL.md) | [`prod/group_vars/firefly_hosts.yml`](prod/group_vars/firefly_hosts.yml) |
 | `group_vars/pgadmin_hosts.yml` | Las instancias de pgAdmin 4 de cada máquina del grupo: nombre, email de su usuario, puerto y las Postgres que administra. Lo propio de pgAdmin en [`docs/services/pgadmin.md`](../docs/services/pgadmin.md), apartado 7 | [`prod/group_vars/pgadmin_hosts.yml`](prod/group_vars/pgadmin_hosts.yml) |
 | `group_vars/firefly_importer_hosts.yml` | Las instancias del Data Importer de Firefly de cada máquina del grupo: nombre, puerto, los Firefly en los que importa, el Client ID de su cliente OAuth y el locale. Lo propio del importer en [`docs/services/firefly_importer.md`](../docs/services/firefly_importer.md), apartado 8 | [`prod/group_vars/firefly_importer_hosts.yml`](prod/group_vars/firefly_importer_hosts.yml) |
+| `group_vars/litellm_hosts.yml` | Los servidores de modelos de cada máquina del grupo (vLLM y el reconocimiento de voz, fuera de la plataforma) y sus instancias de LiteLLM: la local, con sus modelos, y la externa, con las claves de sus proveedores. Lo propio de LiteLLM en [`docs/services/litellm.md`](../docs/services/litellm.md), apartado 5 | [`prod/group_vars/litellm_hosts.yml`](prod/group_vars/litellm_hosts.yml) |
 | `host_vars/<alias>.yml` | Lo que cambie solo en una máquina. Hoy, en el portátil: que su backup copie también el repo de datos, el aviso de escritorio y adónde va la copia externa (`backup_remote_url`). En la VM DEV, que no tiene Tailscale: servidor de copias sin exponer y copia en la misma VM | [`prod/host_vars/example-laptop.yml`](prod/host_vars/example-laptop.yml), [`dev/host_vars/example-vm.yml`](dev/host_vars/example-vm.yml) |
 
 Lo que llegue en fases siguientes (pgAdmin, qué guarda cada aplicación en los backups) también son datos: cada PR dice qué añadir y dónde, y actualiza este ejemplo.

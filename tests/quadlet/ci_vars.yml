@@ -42,6 +42,16 @@ firefly_importer_instances:
     networking: {inbound: {publish: ["127.0.0.1:17120:8080"]}, connects_to: [ff-ci]}
     client_id: 9
 
+# LiteLLM's instance ci is local: one model on a fictitious model server, reached through its
+# way out limited to that address (R66). Its secrets are fictitious names.
+litellm_model_servers:
+  - {name: ci-server, host: 172.17.0.1, port: 8001, secret: ci-server-api-key}
+litellm_instances:
+  - name: ci
+    networking: {inbound: {publish: ["127.0.0.1:17130:4000", "127.0.0.1:17135:4001"]}, egress: ["172.17.0.1/32"]}
+    models:
+      - {model_name: ci-model, server: ci-server, litellm_params: {model: hosted_vllm/ci-model}}
+
 # The agent sends to a store on another machine, by its name in the Tailscale network.
 obs_agent_store: obs-store.example.ts.net
 obs_agent_machine: ci

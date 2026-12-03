@@ -162,6 +162,7 @@ Las aplicaciones de hoy:
 | Firefly III | `firefly` | `ff` | Una instancia de Postgres | Solo entra |
 | pgAdmin 4 | `pgadmin` | `pgadmin` | Una o varias instancias de Postgres, que administra como superusuario (R37) | Solo entra |
 | Firefly III Data Importer | `firefly_importer` | `ffimport` | Una o varias instancias de Firefly, en las que importa por su API; no entra en Postgres | Solo entra |
+| LiteLLM | `litellm` | `litellm` | Salir: a sus servidores de modelos (la instancia local) o a internet (la externa); ningún proveedor de la plataforma en la fase 4a (R66) | Entra y sale |
 
 - **Añadir una aplicación:** el paso a paso está en [`ADD_APP.md`](ADD_APP.md). Aquí, su fila y su `<app>_contract`; `tests/unit/test_app_contract.py` comprueba que los dos existen y que las unidades del rol cuadran con lo declarado.
 - **Cualquier aplicación puede ser destino de `connects_to`.** Cada rol de aplicación calcula sus parejas con el filtro `pairs_of` (`plugins/filter/networking.py`), une su contenedor a sus redes y las instala con la plantilla común `roles/quadlet_deploy/templates/pair.network.j2`; `tests/unit/test_app_contract.py` lo exige a todo rol nuevo ([`ADD_APP.md`](ADD_APP.md)). La red de una pareja con Postgres la pone el rol `postgres`, porque `pg_hba.conf` necesita su subred.

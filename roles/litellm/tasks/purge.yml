@@ -1,0 +1,40 @@
+---
+# Included by main.yml after the instance has been retired, with --purge <instance>. In
+# phase 4a LiteLLM has no volume and no database: its config.yaml and its own secrets are
+# deleted. Its master key and its provider keys are only its own; the key of a model server
+# is shared by the instances of the machine (readers:), so it stays. The networks of its
+# pairs stay while the other side uses them (docs/NETWORK.md, section 6).
+
+- name: Delete its way out
+  ansible.builtin.include_role:
+    name: quadlet_deploy
+  vars:
+    quadlet_deploy_units: "{{ litellm_quadlet_units | rejectattr('template', 'equalto', 'pair.network.j2') | list }}"
+    quadlet_deploy_state: absent
+    quadlet_deploy_purge: true
+
+- name: Delete its configuration
+  ansible.builtin.file:
+    path: "{{ litellm_config_dir }}"
+    state: absent
+  become: true
+
+- name: Delete its own secrets
+  containers.podman.podman_secret:
+    name: "{{ infra_env }}-{{ item }}"
+    state: absent
+  loop: "{{ [litellm_master_secret_entry] + ((litellm_item.get('keys') or {}).values() | list) }}"
+  environment: "{{ service_user_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+
+- name: Say what is left to do
+  ansible.builtin.debug:
+    msg:
+      - >-
+        {{ litellm_name }} is purged: its configuration, its way out and its own secrets (master key
+        and provider keys) are deleted. The keys of the model servers stay: other instances may use them.
+      - >-
+        Remove the instance from litellm_hosts.yml, its lines from infra_secrets and its entries from
+        KeePassXC, and revoke its provider keys at each provider. The Tailscale forwarder of its port,
+        if any, is removed by hand: sudo tailscale serve --tcp=<port> tcp://localhost:<port> off

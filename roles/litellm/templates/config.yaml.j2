@@ -1,0 +1,6 @@
+# {{ ansible_managed | default('Managed by infra-podman') }}
+# LiteLLM {{ litellm_id }} ({{ infra_env }}): written by roles/litellm from the inventory
+# (docs/services/litellm.md, section 5; plugins/filter/litellm.py). Do not edit it here: the
+# next apply writes it again. No secret is in it, only the names of the environment
+# variables that carry them (os.environ/...).
+{{ litellm_item | litellm_config(litellm_model_servers, litellm_guardrails, litellm_request_timeout, litellm_metrics | bool) | to_nice_yaml(indent=2, width=1000, sort_keys=false) }}
