@@ -188,7 +188,7 @@ Todos en KeePassXC, en el portátil. `./deploy.sh secrets` los lleva al servidor
 
 - **Como variable de entorno, no como fichero.** LiteLLM solo lee sus claves del entorno (`os.environ/…`). Es la excepción que admite SPEC 4.5: van como secretos de Podman de tipo variable (`Secret=…,type=env`). **Lo que vio `lifecycle`:** con Podman 4.9.3, `podman inspect` del contenedor **sí enseña su valor** (Podman 5 lo oculta). Aceptado (apartado 12, R66). No aparece en la unidad, en el `config.yaml`, en la salida de Ansible ni en el journal.
 - **Una clave de proveedor por instancia:** puedes revocar la de un cliente sin tocar las demás, y el proveedor te enseña el gasto de cada una.
-- **Rotar:** en KeePassXC y `./deploy.sh secrets --rotate <entrada> --limit servidor`; después reiniciar la instancia (la lee al arrancar).
+- **Rotar:** apartado 11.4. El `apply` no basta: la instancia lee sus claves al arrancar y hay que reiniciarla.
 
 ## 6. Observabilidad
 
@@ -225,16 +225,27 @@ Todos en KeePassXC, en el portátil. `./deploy.sh secrets` los lleva al servidor
 
 ## 8. Pasar de tu instalación actual sin cortar el servicio
 
-La unidad nueva no choca con la vieja: escucha en `127.0.0.1:18130` y `18131`; la vieja, en `0.0.0.0:4000`. Las dos pueden estar en marcha a la vez.
+La instalación de antes (una unidad Quadlet de tu usuario, con la red del host, en `0.0.0.0:4000`) y la nueva no chocan: la nueva escucha en `127.0.0.1:18130` y `18131`. Pueden estar en marcha a la vez, y los clientes se cambian de uno en uno. Lo de la plataforma va siempre con `deploy.sh`; a mano solo se toca lo que está fuera de ella: los `docker run` de los servidores de modelos y la instalación vieja.
 
-1. Las entradas en KeePassXC y `./deploy.sh secrets --limit servidor`.
-2. `./deploy.sh apply litellm --limit servidor`: arranca la nueva junto a la vieja.
-3. Pruebas contra 18130 y 18131.
-4. Cambias los clientes a la instancia que les toque, por Tailscale.
-5. Paras la vieja: `systemctl --user stop litellm.service` con tu usuario, quitas su `.container` de `~/.config/containers/systemd/` y `systemctl --user daemon-reload`.
-6. Borras `~/.config/secrets/litellm.secrets.env` y la carpeta de su `config.yaml`.
+| # | Dónde | Qué | Qué corta |
+| --- | --- | --- | --- |
+| 1 | Servidor, tu usuario | **Copia de lo viejo**, que es la vuelta atrás: su `.container`, su `config.yaml` y su fichero de secretos, en una carpeta tuya con permisos `0700` | Nada |
+| 2 | Servidor | Cada servidor de modelos publica también en el puente de Docker (apartado 3), **todavía sin clave**: la instalación vieja lo llama sin ella. La dirección, con `ip -4 addr show docker0` | Ese servidor mientras se recrea su contenedor (vLLM tarda minutos en cargar el modelo) |
+| 3 | Portátil, repo de datos | El servidor en el grupo `litellm_hosts` de `hosts.yml`; `litellm_hosts.yml` con tus servidores de modelos y tus dos instancias (apartado 5: los modelos de tu `config.yaml` viejo, sin `api_base` ni `api_key`), y sus líneas de `infra_secrets`. Ejemplo: `inventory.example/prod/` | Nada |
+| 4 | Portátil | Las entradas en KeePassXC ([`SECRETS_INVENTORY.md`](../SECRETS_INVENTORY.md)): claves maestras **nuevas** (apartado 4) y la de cada servidor de modelos, que pedirá en el paso 8. Después, `./deploy.sh secrets --limit servidor` | Nada |
+| 5 | Portátil | `./deploy.sh plan litellm --limit servidor`; si dice lo que esperas, `apply`. Arranca la nueva junto a la vieja y comprueba lo de 11.1. Después, `./deploy.sh plan check --limit servidor` | Nada |
+| 6 | Cada cliente | Pruébalo (11.2) y cambia cada cliente a la URL y la clave de la instancia que le toca (apartado 2), de uno en uno | Ese cliente, al cambiarlo |
+| 7 | Servidor, tu usuario | Para la vieja: `systemctl --user stop litellm.service`, mueve su `.container` de `~/.config/containers/systemd/` a la copia del paso 1 y `systemctl --user daemon-reload` | Lo que siguiera en el 4000 |
+| 8 | Servidor | Cada servidor de modelos pide su clave: `--api-key` con la entrada del paso 4 (apartado 3). Después, `./deploy.sh apply litellm --limit servidor`, que avisa si alguno no responde | Ese servidor mientras se recrea |
+| 9 | Servidor, tu usuario | Tras unos días sin volver atrás: **borra** su fichero de secretos (`~/.config/secrets/litellm.secrets.env`), la carpeta de su configuración y la copia del paso 1, que también tiene sus secretos sin cifrar. Borrarlos no tiene vuelta atrás: es el final del camino de vuelta | Nada |
 
-**Vuelta atrás:** hasta el paso 5, devolver los clientes al 4000. Después, volver a poner el `.container` viejo y `daemon-reload`. El paso a paso completo, con tus nombres, irá en el PR del rol.
+**Vuelta atrás:**
+
+| Hasta | Qué haces |
+| --- | --- |
+| El paso 6 | Devuelve los clientes al 4000. La nueva puede quedarse o retirarse (11.6) |
+| El paso 7 | Vuelve a poner el `.container` de la copia, `systemctl --user daemon-reload` y `systemctl --user start litellm.service`; después, los clientes |
+| El paso 8 | Lo mismo, y además la vieja necesita la clave de cada servidor de modelos en su configuración, o quita `--api-key` de su `docker run` |
 
 ## 9. Fase 4b: claves virtuales con Postgres (preparada, no creada)
 
@@ -249,14 +260,17 @@ La unidad nueva no choca con la vieja: escucha en `127.0.0.1:18130` y `18131`; l
 - **Gestionar vLLM, el STT o ComfyUI desde Ansible:** corren en Docker, fuera de la plataforma (SPEC 8). Pasarlos a Quadlet es otra decisión.
 - **Anonimizar nombres de persona:** apartado 4.
 
-## 11. Instalar, comprobar y empezar de cero
+## 11. Instalar y operar
 
-**El orden:**
+Abajo, `servidor` es la máquina (lo que pones en `--limit`) y `<instancia>`, el `name:` de una instancia. Lo común a todas las aplicaciones (la función `svc`, `plan`, `apply`, retirar y purgar) está en [`OPERATIONS.md`](../OPERATIONS.md) y en [`README.md`](README.md), apartado 7: aquí solo va lo propio de LiteLLM. Todo cambio se hace en tu inventario y con `deploy.sh`, nunca a mano en la máquina.
 
-1. **En el servidor de modelos**, una vez: que publique también en el puente de Docker y pida clave (apartado 3).
+### 11.1. Instalar
+
+1. **En el servidor de modelos**, una vez: que publique también en el puente de Docker y pida clave (apartado 3). Si ya tienes una instalación de LiteLLM, sigue el apartado 8 en vez de esta lista.
 2. **En tu inventario** (`litellm_hosts.yml`): la máquina en el grupo `litellm_hosts`, `litellm_model_servers` y las instancias (apartado 5; ejemplo en `inventory.example/prod/group_vars/litellm_hosts.yml`).
 3. **Los secretos:** sus líneas en `infra_secrets`, sus entradas en KeePassXC ([`SECRETS_INVENTORY.md`](../SECRETS_INVENTORY.md)) y `./deploy.sh secrets --limit servidor`.
 4. **`./deploy.sh plan litellm --limit servidor`** y después **`apply`**. Ningún `apply` de LiteLLM corta otra aplicación.
+5. **Sus métricas**, si las quieres en el almacén: apartado 6.
 
 **En DEV no hay vLLM.** El servidor de modelos solo para DEV lo sustituye: es el propio LiteLLM, con modelos que responden sin llamar a nada (`mock_response`) y que piden su clave, como vLLM. Se declara en `group_vars/onlydev_model_server_hosts.yml` (ejemplo en `inventory.example/dev/`), con la IP de la VM, y va antes que LiteLLM: `./deploy.sh apply onlydev-model-server --env dev --limit <vm>`. Se niega con `--env prod`. El CI usa el mismo.
 
@@ -266,15 +280,96 @@ La unidad nueva no choca con la vieja: escucha en `127.0.0.1:18130` y `18131`; l
 - que LiteLLM sirve los modelos del inventario, preguntándoselo a él;
 - que llega a cada servidor de modelos **desde dentro del contenedor**, por el mismo camino que sus modelos (si no, avisa y sigue).
 
-A mano: [`OPERATIONS.md`](../OPERATIONS.md), apartados 1 y 4, y `./deploy.sh plan check --limit servidor`, que debe acabar en `RESUMEN: todo correcto`.
+### 11.2. Probar que responde
 
-**Empezar de cero** con una instancia: no guarda datos en la fase 4a.
+En el propio servidor. La clave se escribe sin que se vea ni quede en el historial, y va a `curl` por su entrada estándar, no en la línea de órdenes:
 
-1. `./deploy.sh apply litellm --limit servidor --purge <instancia>`. Borra su configuración, su red de salida y sus secretos propios (la clave maestra y las de sus proveedores). Las claves de los servidores de modelos se quedan, porque las comparten las instancias de la máquina.
+```bash
+read -rsp 'Clave maestra: ' LITELLM_KEY; echo     # la de esa instancia, de KeePassXC
+printf 'Authorization: Bearer %s\n' "$LITELLM_KEY" \
+  | curl -fsS -H @- http://127.0.0.1:18130/v1/models                     # los modelos que sirve
+printf 'Authorization: Bearer %s\n' "$LITELLM_KEY" \
+  | curl -fsS -H @- -H 'Content-Type: application/json' \
+      -d '{"model": "qwen-fast", "messages": [{"role": "user", "content": "Di hola"}]}' \
+      http://127.0.0.1:18130/v1/chat/completions                         # una respuesta de un modelo
+unset LITELLM_KEY
+```
+
+- **Sin clave** responde `401`; **con un IBAN, un DNI o un correo** en la instancia externa, `400` con `Content blocked` (apartado 4).
+- **Un cliente** (OpenClaw, un chat, un script) usa la API de OpenAI con dos datos: la URL base, `http://<servidor en tu tailnet>:<puerto de la instancia>/v1` (llega por `tailscale serve`), y la clave maestra de esa instancia. Qué instancia le toca a cada cliente: apartado 2.
+
+### 11.3. Ver el estado
+
+| Para ver | Dónde |
+| --- | --- |
+| Si todo está bien, de una vez | `./deploy.sh plan check --limit servidor`: acaba en `RESUMEN: todo correcto`. En «SERVICIOS DE FUERA» dice si responde cada servidor de modelos |
+| Cada instancia, en la máquina | [`OPERATIONS.md`](../OPERATIONS.md), apartados 1 y 4: en marcha, sana y con sus dos puertos |
+| Lo que gasta | `svc podman stats --no-stream prod-litellm-<instancia>`: memoria y procesos, frente a sus límites (5.3) |
+| Peticiones, errores y tiempos | Su cuadro de mando en VictoriaMetrics, y sus búsquedas de logs en VictoriaLogs: apartado 6 |
+| Sus logs, en la máquina | `sudo journalctl _SYSTEMD_USER_UNIT=prod-litellm-<instancia>.service -n 50`; qué significa cada error, en [`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md), apartado 16 |
+
+### 11.4. Cambiar algo
+
+Cada cambio es: tu inventario, `./deploy.sh plan litellm --limit servidor` y `apply`. El `apply` reinicia **solo la instancia cuya configuración cambia** (su `config.yaml` lleva un hash en la unidad); esa instancia deja de atender unos segundos y las respuestas en curso tienen hasta `graceful_shutdown` para terminar.
+
+| Quiero | Qué cambio | Además |
+| --- | --- | --- |
+| Añadir, cambiar o quitar un modelo | `models:` de la instancia (5.2). En la externa, su nombre empieza por `ext-` | El `apply` comprueba que la instancia sirve lo que dice el inventario |
+| Un servidor de modelos nuevo | Una entrada en `litellm_model_servers` (5.1) y su dirección en el `egress` de la instancia local, si no está | Su línea en `infra_secrets`, con las instancias que lo usan en `readers:`; su entrada en KeePassXC y `./deploy.sh secrets --limit servidor`, antes del `apply` |
+| Un proveedor externo nuevo | `keys:` de la instancia externa y sus modelos con `key:` (5.2) | Su línea `litellm-<instancia>-<proveedor>-key` en `infra_secrets`, su entrada en KeePassXC y `secrets`, antes del `apply` |
+| Un ajuste (logs, tiempos, recursos, filtros) | La instancia (5.3) | Nada |
+| Lo que bloquea el filtro | `litellm_personal_data_patterns` en `litellm_hosts.yml`. **Sustituye la lista entera:** copia la de `roles/litellm/defaults/main.yml` y cambia lo que quieras | Vale para todas las instancias con `personal-data` |
+
+**Rotar una clave** no cambia la configuración, así que el `apply` no reinicia nada: LiteLLM la lee al arrancar y hay que reiniciar la instancia a mano.
+
+| Clave | Orden de los pasos |
+| --- | --- |
+| La maestra de una instancia | KeePassXC → `./deploy.sh secrets --rotate litellm-<instancia>-master-key --limit servidor` → en la máquina, `svc systemctl --user restart prod-litellm-<instancia>.service` → la nueva en cada cliente de esa instancia |
+| La de un servidor de modelos | Primero en el servidor (su `--api-key`) → KeePassXC → `--rotate <servidor>-api-key` → reiniciar cada instancia que la lee. Entre el primer paso y el último, sus modelos fallan |
+| La de un proveedor | Una nueva en el proveedor → KeePassXC → `--rotate litellm-<instancia>-<proveedor>-key` → reiniciar la instancia → revoca la vieja en el proveedor |
+
+### 11.5. Varias instancias
+
+- **Cuándo:** una instancia es una frontera de confianza (apartado 2). Lo normal es una local y otra externa por máquina; otra más, para un cliente que lo pida por contrato.
+- **Cuántas:** hasta cinco por máquina. La API, del x130 al x134, y sus métricas, del x135 al x139, en el mismo orden ([`NAMING.md`](../NAMING.md), apartado 10). Ansible rechaza un puerto repetido o fuera del bloque.
+- **Sus ajustes van en la instancia**, nunca como variables `litellm_*` del inventario: esas ganarían a todas las instancias.
+- **Ejemplo**, una tercera instancia local, `clientea`, en `litellm_instances`:
+
+  ```yaml
+    - name: clientea
+      networking:
+        inbound: {publish: ["127.0.0.1:18132:4000", "127.0.0.1:18137:4001"], tailscale_serve: [18132]}
+        egress: ["172.17.0.1/32"]
+      models:
+        - model_name: qwen-fast
+          server: vllm-qwen
+          litellm_params: {model: "hosted_vllm//models/Qwen/example", max_tokens: 400}
+  ```
+
+  En `infra_secrets`, su clave maestra (`litellm-clientea-master-key`, con `readers: [litellm-clientea]`) y `litellm-clientea` en los `readers:` de `vllm-qwen-api-key`. Después, su entrada en KeePassXC, `secrets`, `plan` y `apply`. Para sus métricas, una línea más en `obs_agent_extra_targets` (`job: litellm-clientea`, `target: "127.0.0.1:18137"`) y `apply obs-agent` (apartado 6).
+- **En otra máquina:** la máquina en el grupo `litellm_hosts` y, en `host_vars/<máquina>.yml` del repo de datos, sus propios `litellm_model_servers` y `litellm_instances`. Lo de `group_vars/litellm_hosts.yml` vale para todas las máquinas del grupo, así que con dos máquinas pon las instancias de cada una en su `host_vars`. Sus secretos, con `--limit <máquina>`.
+
+### 11.6. Quitar una instancia
+
+La instancia tiene que seguir en el inventario mientras la quitas: un `apply` solo retira o purga lo que está declarado.
+
+1. **Retirarla:** `./deploy.sh apply litellm --limit servidor --retire <instancia>`. Se va el contenedor; su configuración y sus secretos se quedan. **Si no la quitas del inventario, el siguiente `apply` la vuelve a arrancar.**
+2. **Purgarla**, si no va a volver: `./deploy.sh apply litellm --limit servidor --purge <instancia>`. Borra su configuración, su red de salida y sus secretos propios (la clave maestra y las de sus proveedores); no tiene datos que copiar. **No tiene vuelta atrás en la máquina:** las claves siguen en KeePassXC hasta que las borres tú. Las de los servidores de modelos se quedan: las comparten otras instancias.
+3. **Después, lo que dice el `apply`:** quítala de `litellm_instances`; sus líneas de `infra_secrets` y su nombre de los `readers:` de las demás; sus entradas de KeePassXC; su línea de `obs_agent_extra_targets`; revoca sus claves en cada proveedor. Su `tailscale serve` se quita a mano: `sudo tailscale serve --tcp=<puerto> tcp://localhost:<puerto> off`.
+
+**Quitar LiteLLM de una máquina:** purga cada instancia y saca la máquina del grupo `litellm_hosts`.
+
+### 11.7. Empezar de cero con una instancia
+
+No guarda datos en la fase 4a.
+
+1. `./deploy.sh apply litellm --limit servidor --purge <instancia>`.
 2. Vuelve a crear sus secretos (`./deploy.sh secrets --limit servidor`).
 3. `apply`.
 
-**Retirarla sin borrar nada:** `--retire <instancia>`. Se va el contenedor; su configuración y sus secretos se quedan.
+### 11.8. Actualizar
+
+Llega un correo de `image-updates` con cada parche de la línea 1.108 ([`IMAGE_UPDATES.md`](../IMAGE_UPDATES.md)). Lo propio de LiteLLM, lo que cambia entre versiones y la vuelta atrás: apartado 7.
 
 ## 12. Lo que vio `lifecycle` (2026-12-02)
 
