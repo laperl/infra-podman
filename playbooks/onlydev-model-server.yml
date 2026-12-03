@@ -1,0 +1,12 @@
+---
+# A model server for DEV only, on the machines of onlydev_model_server_hosts: LiteLLM answering
+# with mock_response, to try the local instance of LiteLLM without vLLM or a GPU
+# (docs/services/litellm.md, section 11). Refused with --env prod.
+#   ./deploy.sh apply onlydev-model-server --env dev --limit <vm>
+# Remove it: -e onlydev_model_server_state=absent
+
+- name: Model server for DEV only
+  hosts: onlydev_model_server_hosts
+  gather_facts: false
+  roles:
+    - onlydev_model_server

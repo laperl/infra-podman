@@ -1,0 +1,10 @@
+# Ansible managed
+# The way out of one container, to everything: the internet and the local network (R59).
+# Only that container is on it.
+[Network]
+NetworkName=dev-onlydev-model-server-egress-net
+Options=isolate=true
+Label=infra.env=dev
+Label=infra.app=onlydev
+Label=infra.component=egress
+Label=infra.managed-by=infra-podman

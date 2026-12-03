@@ -1,0 +1,46 @@
+# Ansible managed
+# Configuration: rendered-in-ci
+# (its hash: a new config.yaml changes this unit, so the container restarts with it.)
+[Unit]
+Description=Model server for DEV only (dev): LiteLLM answering with mock_response
+
+[Container]
+ContainerName=dev-onlydev-model-server
+Image=ghcr.io/berriai/litellm@sha256:3feea1510aece7a1a867268a802559a800d3eaad56bd658fd4f917c15cac70e1
+Label=infra.env=dev
+Label=infra.app=onlydev
+Label=infra.component=app
+Label=infra.managed-by=infra-podman
+LogDriver=journald
+Volume=/home/svc_runner/.config/infra-podman/dev-onlydev-model-server:/etc/litellm:ro,Z
+Network=dev-onlydev-model-server-egress-net.network
+PublishPort=127.0.0.1:17998:4000
+Secret=dev-ci-server-api-key,type=env,target=LITELLM_MASTER_KEY
+Environment=LITELLM_OFFLINE_MODE=true
+Environment=LITELLM_TELEMETRY_DISABLED=true
+Environment=LITELLM_MODE=PRODUCTION
+Environment=DISABLE_ADMIN_UI=True
+Environment=LITELLM_UI_PATH=/var/litellm/ui
+Environment=LITELLM_ASSETS_PATH=/var/litellm/assets
+Environment=XDG_CACHE_HOME=/var/litellm/cache
+Exec=--config /etc/litellm/config.yaml --port 4000 --num_workers 1
+HealthCmd=/app/.venv/bin/python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=5)"
+HealthInterval=30s
+HealthStartPeriod=120s
+HealthRetries=3
+HealthTimeout=10s
+DropCapability=all
+NoNewPrivileges=true
+ReadOnly=true
+Tmpfs=/tmp
+Tmpfs=/var/litellm/ui
+Tmpfs=/var/litellm/assets
+Tmpfs=/var/litellm/cache
+PodmanArgs=--memory=2g --cpus=2
+PidsLimit=256
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

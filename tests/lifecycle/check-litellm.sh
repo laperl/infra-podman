@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # LiteLLM on the runner (docs/services/litellm.md, R66), as deployed by the litellm job
 # (tests/lifecycle/litellm-vars.yml): the local instance ci on 127.0.0.1:17130 (metrics 17135),
-# with the model ci-model of the model server ci-server (172.17.0.1:18998, a LiteLLM that
-# answers with mock_response), and the external ciext on 17131 (metrics 17136), with ext-ci.
+# with the model ci-model of the model server ci-server (172.17.0.1:18998, the model server
+# for DEV only: a LiteLLM that answers with mock_response), and the external ciext on 17131 (metrics 17136), with ext-ci.
 # Usage: check-litellm.sh <step> [args]
 #   running      both healthy, published only on their two ports of 127.0.0.1, readiness answers
 #   standard     root of the image, hardening, read-only root, limits, stop timeout, only its way
@@ -25,7 +25,7 @@
 #   report-down  the same report, with the model server stopped: a problem
 #   retired      ci gone, its config.yaml and secrets kept; ciext still serving
 #   purged       ci's config folder and own secrets gone; the key of the model server kept
-#   destroyed    no LiteLLM container left
+#   destroyed    no LiteLLM container left, nor the model server for DEV only
 # The keys are read from files of the runner, never written here: $RUNNER_TEMP/ll-<instance>-auth
 # (an "Authorization: Bearer" header for curl -H @file) and $RUNNER_TEMP/pw (every value).
 set -euo pipefail
@@ -235,7 +235,7 @@ case $step in
     "$as" podman secret exists dev-ci-server-api-key || fail "the purge deleted the key of the model server"
     ;;
   destroyed)
-    for name in $ci $ext; do
+    for name in $ci $ext dev-onlydev-model-server; do
       if "$as" podman container exists "$name"; then fail "$name still exists"; fi
     done
     ;;

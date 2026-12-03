@@ -6,19 +6,15 @@
 # What an instance does not say comes from roles/litellm/defaults/main.yml. Order: base,
 # secrets (./deploy.sh secrets), then litellm.
 
-# The services of this machine that serve models and are not part of the platform (vLLM and
-# speech recognition, in Docker). Each one publishes also on the Docker bridge, and asks for
-# a key (docs/services/litellm.md, section 3). Its address: ip -4 addr show docker0
+# In DEV there is no vLLM: the model server for DEV only (group_vars/onlydev_model_server_hosts.yml)
+# stands in for it, on the address of the VM (ip -4 -o addr show scope global). On the main
+# server, vLLM and speech recognition on the Docker bridge: inventory.example/prod.
 litellm_model_servers:
-  - name: vllm-qwen            # the name its models give in server:
-    host: 172.17.0.1
-    port: 8001
-    secret: vllm-qwen-api-key  # its entry in infra_secrets
+  - name: falso                # the name its models give in server:
+    host: 192.168.122.10       # the address of the VM, the one it publishes on
+    port: 18998
+    secret: falso-api-key      # its entry in infra_secrets, also read by onlydev
     # path: /v1                # the base of its API (default /v1)
-  - name: stt
-    host: 172.17.0.1
-    port: 8090
-    secret: stt-api-key
 
 litellm_instances:
   # Local: what must not leave the machine. No keys:, its models with server:.
@@ -27,18 +23,11 @@ litellm_instances:
       inbound:                   # 4000 the API, 4001 its metrics (container ports)
         publish: ["127.0.0.1:17130:4000", "127.0.0.1:17135:4001"]
         # tailscale_serve: [17130]   # the other machines of your tailnet reach it there
-      egress: ["172.17.0.1/32"]  # only its model servers; never true in a local instance
+      egress: ["192.168.122.10/32"]  # only its model servers; never true in a local instance
     models:                      # LiteLLM's own format, never api_base or api_key
-      - model_name: qwen-fast
-        server: vllm-qwen
-        litellm_params:
-          model: "hosted_vllm//models/Qwen/example"
-          max_tokens: 400
-        model_info: {mode: chat, input_cost_per_token: 0.0, output_cost_per_token: 0.0}
-      - model_name: whisper-1
-        server: stt
-        litellm_params: {model: openai/whisper-1}
-        model_info: {mode: audio_transcription}
+      - model_name: falso-modelo
+        server: falso
+        litellm_params: {model: hosted_vllm/falso-modelo}
     # log_level: INFO            # DEBUG, INFO, WARNING or ERROR; never prompts
     # request_timeout: 600       # seconds
     # graceful_shutdown: 60      # seconds for the running answers when it stops
@@ -57,7 +46,7 @@ litellm_instances:
     keys:                        # environment variable: its entry in infra_secrets
       OPENROUTER_API_KEY: litellm-servidorext-openrouter-key
     guardrails: [personal-data]  # blocks personal data with a 400 before it leaves (section 4)
-    models:
-      - model_name: ext-deepseek-r1
+    models:                      # in DEV, an answer without calling the provider
+      - model_name: ext-falso
         key: OPENROUTER_API_KEY
-        litellm_params: {model: openrouter/deepseek/deepseek-r1}
+        litellm_params: {model: openai/ext-falso, mock_response: respuesta externa}

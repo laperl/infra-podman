@@ -191,6 +191,8 @@ rules:
     paths:
       - roles/litellm/*
       - playbooks/litellm.yml
+      - roles/onlydev_model_server/*
+      - playbooks/onlydev-model-server.yml
       - tests/lifecycle/check-litellm.sh
       - tests/lifecycle/litellm-*
     jobs: [litellm]

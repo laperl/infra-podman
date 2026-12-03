@@ -1723,7 +1723,7 @@ jobs:
             || { cat refusal.log; echo "::error::unexpected refusal"; exit 1; }
 
       # Random, thrown away with the runner. The master keys start with sk- (section 4 of the
-      # page). The key of the model server goes twice: to ci, and to the model server itself.
+      # page). The key of the model server is read by ci and by the model server for DEV only.
       - name: Create its secrets with random values
         run: |
           new() { v="$1$(openssl rand -hex 24)"; echo "::add-mask::$v"; echo "$v" >> "$RUNNER_TEMP/pw"; }
@@ -1732,26 +1732,21 @@ jobs:
           new sk-; printf '%s' "$v" | $AS podman secret create dev-litellm-ciext-master-key -
           printf 'Authorization: Bearer %s\n' "$v" > "$RUNNER_TEMP/ll-ciext-auth"
           new sk-; printf '%s' "$v" | $AS podman secret create dev-ci-server-api-key -
-          printf '%s' "$v" | $AS podman secret create lifecycle-model-server-key -
           new ''; printf '%s' "$v" | $AS podman secret create dev-litellm-ciext-ext-key -
 
-      # Not a unit of the platform: a container of this test, as vLLM is not one on the main
-      # server. Published on the Docker bridge, as section 3 of the page asks of vLLM.
-      - name: Start the model server
+      # The model server for DEV only, as the operator deploys it in DEV: it stands where vLLM
+      # stands on the main server, on the Docker bridge.
+      - name: Deploy the model server for DEV only
         run: |
-          image=$(sed -n 's/^litellm_image: *"\([^"]*\)".*/\1/p' playbooks/group_vars/all/images.yml)
-          sudo install -d -m 755 /srv/lifecycle-model-server
-          sudo install -m 644 tests/lifecycle/litellm-fake-server.yaml /srv/lifecycle-model-server/config.yaml
-          $AS podman run -d --name lifecycle-model-server -p 172.17.0.1:18998:4000 \
-            --secret lifecycle-model-server-key,type=env,target=LITELLM_MASTER_KEY \
-            -e LITELLM_OFFLINE_MODE=true -v /srv/lifecycle-model-server:/etc/fake:ro \
-            "$image" --config /etc/fake/config.yaml --port 4000 >/dev/null
-          for _ in $(seq 60); do
-            curl -s -o /dev/null http://172.17.0.1:18998/health/liveliness && exit 0
-            sleep 3
-          done
-          $AS podman logs --tail 30 lifecycle-model-server
-          echo "::error::the model server did not start"; exit 1
+          tests/lifecycle/playbook.sh -i "$INV" $LL playbooks/onlydev-model-server.yml 2>&1 | tee -a all.log
+          curl -fsS http://172.17.0.1:18998/health/liveliness
+
+      - name: The model server for DEV only is refused in prod
+        run: |
+          if ansible-playbook -i "$INV" $LL -e infra_env=prod playbooks/onlydev-model-server.yml --check > refusal.log 2>&1; then
+            echo "::error::the model server for DEV only ran with infra_env=prod"; exit 1
+          fi
+          grep -q 'only in DEV' refusal.log || { cat refusal.log; echo "::error::unexpected refusal"; exit 1; }
 
       - name: Plan, apply, apply again (zero changes), plan again (zero changes)
         run: |
@@ -1815,7 +1810,7 @@ jobs:
       # never a stop; LiteLLM stays healthy.
       - name: Its model server down, a warning and not a failure
         run: |
-          $AS podman stop lifecycle-model-server >/dev/null
+          $AS systemctl --user stop dev-onlydev-model-server.service
           tests/lifecycle/playbook.sh -i "$INV" $LL playbooks/litellm.yml 2>&1 | tee down.log | tee -a all.log
           grep -q 'WARNING: the model server ci-server' down.log || { echo "::error::no warning about the model server"; exit 1; }
           $AS podman healthcheck run dev-litellm-ci
@@ -1835,6 +1830,7 @@ jobs:
       - name: Remove all
         run: |
           tests/lifecycle/playbook.sh -i "$INV" $LL -e litellm_state=absent playbooks/litellm.yml 2>&1 | tee -a all.log
+          tests/lifecycle/playbook.sh -i "$INV" $LL -e onlydev_model_server_state=absent playbooks/onlydev-model-server.yml 2>&1 | tee -a all.log
           $CHECK destroyed
 
       - name: The secrets never appear in the output or the journal (SPEC 4.5)
@@ -1847,7 +1843,7 @@ jobs:
         if: failure()
         run: |
           tests/lifecycle/diagnose.sh
-          for c in dev-litellm-ci dev-litellm-ciext lifecycle-model-server; do
+          for c in dev-litellm-ci dev-litellm-ciext dev-onlydev-model-server; do
             tests/lifecycle/as-svc.sh podman logs --tail 50 "$c" 2>&1 | sed "s/^/$c: /" || true
           done
 

@@ -1,0 +1,35 @@
+---
+# A model server for DEV and CI only (docs/services/litellm.md, section 11): LiteLLM itself, from
+# the same image, with models that answer without calling anything (mock_response) and that ask
+# for a key, as vLLM with --api-key. It stands where vLLM stands on the main server, so the local
+# instance of LiteLLM can be tried end to end without a GPU. Not an application of the platform:
+# no instances, no contract, not in infra_apps. Refused outside DEV.
+
+# Set in the inventory of DEV, group_vars/onlydev_model_server_hosts.yml:
+#   publish: where it listens, like ["192.168.122.194:18998:4000"] (inside, 4000). The address
+#            is the one litellm_model_servers gives as host: for it
+#   secret:  its key, an entry of infra_secrets with onlydev in its readers:, the same entry
+#            litellm_model_servers gives as secret: for it
+#   models:  each {model_name, mock_response}: the name LiteLLM asks for, and what it answers
+onlydev_model_server_settings:
+  publish: ["127.0.0.1:17998:4000"]
+  secret: ci-server-api-key
+  models:
+    - {model_name: ci-model, mock_response: ci answer}
+
+onlydev_model_server_state: present
+
+# Names (SPEC 4.12). Derived; do not override.
+onlydev_model_server_id: onlydev
+onlydev_model_server_name: "{{ infra_env }}-onlydev-model-server"
+onlydev_model_server_service_home: /home/svc_runner
+onlydev_model_server_config_dir: "{{ onlydev_model_server_service_home }}/.config/infra-podman/{{ onlydev_model_server_name }}"
+onlydev_model_server_config_hash: rendered-in-ci
+onlydev_model_server_image: "{{ litellm_image }}"
+
+# Its unit and its network. The network has a way out, to keep this simple: it only answers
+# with mock_response and LITELLM_OFFLINE_MODE stops LiteLLM going out on its own.
+onlydev_model_server_quadlet_units:
+  - {template: onlydev-model-server.container.j2, name: "{{ onlydev_model_server_name }}.container"}
+  - {template: egress.network.j2, common: true, name: "{{ onlydev_model_server_name }}-egress-net.network",
+     egress: true, app: "{{ onlydev_model_server_id }}"}

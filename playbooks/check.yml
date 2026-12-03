@@ -44,9 +44,10 @@
   vars:
     # Every instance declared for this machine, as <short>-<name> (infra_apps,
     # group_vars/all/apps.yml), the backup and, where the inventory puts them, the observability
-    # store and agents (obs, R62).
+    # store and agents (obs, R62) and the model server for DEV only (onlydev).
     check_declared: >-
       {{ ['backup'] + (['obs'] if ('obs_store_hosts' in group_names or 'obs_agent_hosts' in group_names) else [])
+         + (['onlydev'] if 'onlydev_model_server_hosts' in group_names else [])
          + (infra_apps | instance_ids(hostvars[inventory_hostname])) }}
     # The services outside the platform that an application of this machine needs: the model
     # servers of LiteLLM (R66, docs/services/litellm.md, section 3).

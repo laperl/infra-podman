@@ -195,6 +195,7 @@ flowchart TD
 | `backup` (copia diaria, envío y aviso) | Sí | No | Sí |
 | `backup-server` | No | Sí | Sí |
 | `litellm` | No | Sí | Sí |
+| `onlydev-model-server` (servidor de modelos falso para probar LiteLLM) | No | No | Sí |
 
 ### 6.2 Backups
 

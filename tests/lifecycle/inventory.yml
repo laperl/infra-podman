@@ -21,7 +21,7 @@ all:
       - {name: pgadmin-ci-login-password, group: pgadmin_hosts, readers: [pgadmin-ci]}
       - {name: litellm-ci-master-key, group: litellm_hosts, readers: [litellm-ci]}
       - {name: litellm-ciext-master-key, group: litellm_hosts, readers: [litellm-ciext]}
-      - {name: ci-server-api-key, group: litellm_hosts, readers: [litellm-ci]}
+      - {name: ci-server-api-key, group: litellm_hosts, readers: [litellm-ci, onlydev]}
       - {name: litellm-ciext-ext-key, group: litellm_hosts, readers: [litellm-ciext]}
       - {name: backup-restic-password, group: backup_clients, readers: [backup]}
       - {name: backup-server-password, group: [backup_clients, backup_servers], readers: [backup, backup-server]}
@@ -125,3 +125,7 @@ all:
         localhost: {}
       vars:
         litellm_instances: []
+    # The model server for DEV only, that the litellm job uses (its settings, in litellm-vars.yml).
+    onlydev_model_server_hosts:
+      hosts:
+        localhost: {}

@@ -3,10 +3,14 @@
 # instances, the local ci and the external ciext. Only this job declares them. Fictitious
 # names only; the secrets are made in the job with random values.
 #
-# The model server is not vLLM: it is LiteLLM itself, started by the job from the same image
-# with tests/lifecycle/litellm-fake-server.yaml, answering with mock_response and asking for
-# its key. It publishes on the Docker bridge of the runner (172.17.0.1), as vLLM does on the
-# main server (section 3 of the page).
+# The model server is not vLLM: the model server for DEV only (playbooks/onlydev-model-server.yml),
+# LiteLLM itself answering with mock_response and asking for its key. It publishes on the
+# Docker bridge of the runner (172.17.0.1), as vLLM does on the main server (section 3 of the page).
+onlydev_model_server_settings:
+  publish: ["172.17.0.1:18998:4000"]
+  secret: ci-server-api-key
+  models:
+    - {model_name: ci-model, mock_response: ci answer}
 litellm_model_servers:
   - {name: ci-server, host: 172.17.0.1, port: 18998, secret: ci-server-api-key}
 litellm_instances:

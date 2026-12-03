@@ -163,6 +163,12 @@ litellm_other_pairs: "{{ litellm_pairs | rejectattr('0', 'match', '^pg-') | reje
 litellm_master_secret_entry: "{{ litellm_short }}-{{ litellm_instance }}-master-key"
 litellm_secrets: "{{ litellm_item | litellm_secret_env(litellm_model_servers, litellm_master_secret_entry) }}"
 
+# The model servers its models use, each {name, url}: what main.yml asks from inside the
+# container (the list of models of its API, any HTTP answer is good).
+litellm_probed: >-
+  {{ litellm_model_servers | selectattr('name', 'in', litellm_item | litellm_used_servers)
+     | map('litellm_probe_url') | list }}
+
 # Nothing to add to the daily backup in phase 4a: no volume. Its configuration is in this
 # repository and in the operator's inventory.
 litellm_backup_available: {}

@@ -258,11 +258,13 @@ La unidad nueva no choca con la vieja: escucha en `127.0.0.1:18130` y `18131`; l
 3. **Los secretos:** sus líneas en `infra_secrets`, sus entradas en KeePassXC ([`SECRETS_INVENTORY.md`](../SECRETS_INVENTORY.md)) y `./deploy.sh secrets --limit servidor`.
 4. **`./deploy.sh plan litellm --limit servidor`** y después **`apply`**. Ningún `apply` de LiteLLM corta otra aplicación.
 
+**En DEV no hay vLLM.** El servidor de modelos solo para DEV lo sustituye: es el propio LiteLLM, con modelos que responden sin llamar a nada (`mock_response`) y que piden su clave, como vLLM. Se declara en `group_vars/onlydev_model_server_hosts.yml` (ejemplo en `inventory.example/dev/`), con la IP de la VM, y va antes que LiteLLM: `./deploy.sh apply onlydev-model-server --env dev --limit <vm>`. Se niega con `--env prod`. El CI usa el mismo.
+
 **Qué comprueba cada `apply`:**
 
 - que cada instancia pasa su comprobación de salud;
 - que LiteLLM sirve los modelos del inventario, preguntándoselo a él;
-- que cada servidor de modelos responde (si no, avisa y sigue).
+- que llega a cada servidor de modelos **desde dentro del contenedor**, por el mismo camino que sus modelos (si no, avisa y sigue).
 
 A mano: [`OPERATIONS.md`](../OPERATIONS.md), apartados 1 y 4, y `./deploy.sh plan check --limit servidor`, que debe acabar en `RESUMEN: todo correcto`.
 

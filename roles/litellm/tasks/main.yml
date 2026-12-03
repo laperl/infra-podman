@@ -159,34 +159,45 @@
     litellm_expected: "{{ litellm_item.models | map(attribute='model_name') | map('string') | sort }}"
   when: litellm_state == 'present' and not ansible_check_mode
 
-# Each model server it uses, from the machine (R66): any HTTP answer is good, a 401 too:
-# it proves the address. One that does not answer is a warning, not a stop: vLLM takes
-# minutes to load a model, and LiteLLM works meanwhile (section 3 of its page).
-- name: Check that its model servers answer
-  ansible.builtin.uri:
-    url: "http://{{ item.host }}:{{ item.port }}{{ item.path | default('/v1') | regex_replace('/$', '') }}/models"
-    method: GET
-    timeout: 5
-  loop: "{{ litellm_model_servers | selectattr('name', 'in', litellm_item | litellm_used_servers) | list }}"
-  loop_control:
-    label: "{{ item.name }}"
+# Each model server it uses, asked from inside the container (R66): that proves the route its
+# models take, which the machine does not (with Podman 5 and 6, pasta may not let a container
+# reach an address of its own machine: docs/TROUBLESHOOTING.md, LiteLLM). Any HTTP answer is
+# good, a 401 too. One that does not answer is a warning, not a stop: vLLM takes minutes to
+# load a model, and LiteLLM works meanwhile (section 3 of its page).
+- name: Ask, from inside LiteLLM, whether its model servers answer
+  ansible.builtin.command:
+    argv: >-
+      {{ ['podman', 'exec', litellm_name, '/app/.venv/bin/python', '-c', litellm_probe]
+         + (litellm_probed | map(attribute='url') | list) }}
+  vars:
+    litellm_probe: |-
+      import sys, urllib.request as u, urllib.error as e
+      for url in sys.argv[1:]:
+          try:
+              u.urlopen(url, timeout=5).close(); print("ok")
+          except e.HTTPError:
+              print("ok")
+          except Exception as error:
+              print("no", type(error).__name__, error)
+  environment: "{{ litellm_env }}"
+  become: true
+  become_user: "{{ service_user }}"
   register: litellm_servers_seen
-  failed_when: false
   changed_when: false
-  check_mode: false
-  when: litellm_state == 'present'
+  failed_when: litellm_servers_seen.rc != 0
+  when: litellm_state == 'present' and not ansible_check_mode and litellm_probed | length > 0
 
-- name: Warn about the model servers that do not answer
+- name: Warn about the model servers it does not reach
   ansible.builtin.debug:
     msg: >-
-      WARNING: the model server {{ item.item.name }} ({{ item.item.host }}:{{ item.item.port }}) does not
-      answer from {{ inventory_hostname }}: its models in {{ litellm_name }} will fail until it does.
-      LiteLLM is installed anyway. Check that its container is running and publishes on that address
-      (docs/services/litellm.md, section 3), and the address of the Docker bridge: ip -4 addr show docker0
-  loop: "{{ litellm_servers_seen.results | default([]) | selectattr('status', 'defined') | selectattr('status', 'le', 0) | list }}"
+      WARNING: the model server {{ item.0.name }} ({{ item.0.url }}) does not answer from inside
+      {{ litellm_name }}: {{ item.1 | regex_replace('^no ', '') }}. Its models will fail until it does;
+      LiteLLM is installed anyway. Check that it is running and publishes on that address, and
+      docs/TROUBLESHOOTING.md, LiteLLM (with Podman 5 and 6, pasta).
+  loop: "{{ litellm_probed | zip(litellm_servers_seen.stdout_lines | default([])) | list }}"
   loop_control:
-    label: "{{ item.item.name }}"
-  when: litellm_state == 'present'
+    label: "{{ item.0.name }}"
+  when: litellm_state == 'present' and not ansible_check_mode and item.1 is match('^no')
 
 - name: Expose it through Tailscale
   ansible.builtin.include_role:
