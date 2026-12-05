@@ -6,8 +6,8 @@
 # and the images of those roles).
 #
 # How it is read, for each file the pull request changes:
-#   0. Not in "watched" (the paths that trigger the workflow): ignored. Documentation such as
-#      docs/ROADMAP.md never makes lifecycle run, here as in GitHub.
+#   0. Not in "watched" (the push paths of the workflow): ignored. Documentation such as
+#      docs/ROADMAP.md starts the workflow but runs no job; lifecycle-ok passes.
 #   1. In "all": every job.
 #   2. playbooks/group_vars/all/images.yml: the jobs of each image whose line changed
 #      ("images"); comment-only changes, none; any other line, every job.
@@ -18,7 +18,7 @@
 
 jobs: [base, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent, litellm]
 
-# The paths of "on: pull_request" in lifecycle.yml, with ** written *.
+# The paths of "on: push" in lifecycle.yml, with ** written *.
 watched:
   - roles/*
   - playbooks/*

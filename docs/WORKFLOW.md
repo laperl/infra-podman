@@ -34,7 +34,7 @@ Quién ejecuta cada comprobación:
 | Comprobación | Quien escribe la orden | Quien la aplica | CI |
 | --- | --- | --- | --- |
 | Las del workflow `lint` (las de [«Comprobaciones en local»](../README.md#comprobaciones-en-local)) | Todas, siempre | No las repite | En cada push |
-| `lifecycle`: Podman y systemd de verdad | No suele poder: lo dice | No | Solo si el PR toca lo que lista `paths:` en `.github/workflows/lifecycle.yml` |
+| `lifecycle`: Podman y systemd de verdad | No suele poder: lo dice | No | En cada PR, pero solo los jobs de lo que toca (R61) |
 | Lo que la orden pida en «Verificación» | — | Sí, y dice el resultado | — |
 | `plan` y `apply` en DEV | No | No: solo el operador | No |
 
@@ -56,7 +56,7 @@ También puedes editar tú un fichero del PR con el lápiz de GitHub, eligiendo 
   - El primer job, `changes`, mira qué ficheros cambia y aplica las reglas de [`tests/lifecycle/jobs.yml`](../tests/lifecycle/jobs.yml). Dice qué ha elegido en una nota («lifecycle jobs»).
   - Los demás jobs salen como **saltados** (*skipped*): no es un fallo.
   - Ejemplos: un cambio en pgAdmin, o en su imagen, solo ejecuta `pgadmin`; uno en Firefly ejecuta también `firefly_importer`; uno en Postgres o en lo común, casi todo.
-  - Un PR solo de documentación no ejecuta `lifecycle`.
+  - Un PR solo de documentación no ejecuta ningún job de prueba: solo `changes` y `lifecycle-ok`, en un minuto más o menos. `lifecycle` arranca en todos los PR porque `lifecycle-ok` es obligatorio para mergear (SPEC 5.2): si no arrancara, el PR se quedaría bloqueado esperándolo.
 - **El resultado que cuenta es `lifecycle-ok`:** está en verde si pasa todo lo que tenía que ejecutarse.
 - **Al hacer merge, `lifecycle` se ejecuta entero en `main`.** Espera a que pase antes de crear el tag (apartado 5). Si falla ahí y no en el PR, es que a las reglas les faltaba algo: pídele a Claude que lo arregle en el mapa.
 - **Para ejecutarlo todo a mano:** pestaña **Actions** → **lifecycle** → **Run workflow**, eligiendo la rama.

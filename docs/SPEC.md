@@ -284,10 +284,10 @@ Desde la fase 1c (R38):
 | Workflow | Cuándo | Qué hace |
 | --- | --- | --- |
 | `lint` | Cada push | yamllint, ansible-lint, shellcheck de `deploy.sh` y de los scripts, y validación de las plantillas Quadlet renderizadas: política del repo (sección 8) y generador de Podman 4.9. Un segundo job repite la validación con un Podman más nuevo (hoy el 5 de Fedora 44), sin cambiar las plantillas |
-| `lifecycle` | PR que toca un rol | Con Podman rootless y systemd de usuario: desplegar, esperar healthcheck, reaplicar (cero cambios) y destruir conservando el volumen. Runner `ubuntu-24.04` (Podman 4.9, el mínimo) para los servicios del portátil y `ubuntu-24.04-arm` para los del servidor principal. Usa secretos aleatorios generados en el propio CI, nunca KeePassXC |
+| `lifecycle` | Cada PR (solo los jobs de lo que cambia, R61) y push a `main` que toca un rol | Con Podman rootless y systemd de usuario: desplegar, esperar healthcheck, reaplicar (cero cambios) y destruir conservando el volumen. Runner `ubuntu-24.04` (Podman 4.9, el mínimo) para los servicios del portátil y `ubuntu-24.04-arm` para los del servidor principal. Usa secretos aleatorios generados en el propio CI, nunca KeePassXC |
 | `ee-image` | Cambio en `execution-environment.yml` | Construye la imagen de Ansible con ansible-builder y la publica en GHCR privado, fijada por digest |
 
-En un repo público los runners estándar de GitHub no consumen minutos. Aun así, cada workflow corre solo cuando cambia lo que prueba (sus `paths:`), y los trabajos se mantienen cortos.
+En un repo público los runners estándar de GitHub no consumen minutos. Aun así, cada workflow corre solo cuando cambia lo que prueba (sus `paths:`), y los trabajos se mantienen cortos. La excepción es `lifecycle` en los PR: arranca siempre, porque su check `lifecycle-ok` es obligatorio (5.2), y un workflow que no arranca deja el PR bloqueado; su job `changes` decide qué se ejecuta.
 
 ### 5.5 Proyectos propios con imagen
 
