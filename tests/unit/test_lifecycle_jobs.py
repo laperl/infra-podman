@@ -82,9 +82,16 @@ class TestLifecycleJobMap(unittest.TestCase):
 
     def test_watched_are_the_workflow_triggers(self):
         on = yaml.safe_load(WORKFLOW.read_text())["on"]
-        want = [p.replace("**", "*") for p in on["pull_request"]["paths"]]
-        self.assertEqual(JOBMAP["watched"], want, "jobs.yml 'watched' and the paths of lifecycle.yml differ")
-        self.assertEqual(on["push"]["paths"], on["pull_request"]["paths"])
+        want = [p.replace("**", "*") for p in on["push"]["paths"]]
+        self.assertEqual(JOBMAP["watched"], want, "jobs.yml 'watched' and the push paths of lifecycle.yml differ")
+
+    def test_every_pull_request_starts_the_workflow(self):
+        # lifecycle-ok is a required check of the main ruleset: a paths filter on pull_request
+        # would leave it pending forever on a pull request that does not match.
+        on = yaml.safe_load(WORKFLOW.read_text())["on"]
+        self.assertIn("pull_request", on)
+        self.assertFalse((on["pull_request"] or {}).get("paths"), "pull_request must not filter by paths")
+        self.assertFalse((on["pull_request"] or {}).get("paths-ignore"), "pull_request must not filter by paths")
 
     def test_every_rule_names_known_jobs(self):
         known = set(JOBMAP["jobs"])

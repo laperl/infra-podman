@@ -7,20 +7,12 @@ name: lifecycle
 
 # A pull request runs only the jobs of what it changes (tests/lifecycle/jobs.yml, R61); a
 # merge to main and a manual run ("Run workflow") run them all.
+# Every pull request starts the workflow, with no paths filter: the main ruleset requires the
+# lifecycle-ok check, and a required check of a workflow that never starts stays pending and
+# blocks the merge. On a pull request that changes none of the watched paths, "changes" picks
+# no job, the rest are skipped and lifecycle-ok passes in about a minute.
 "on":
   pull_request:
-    paths:
-      - roles/**
-      - playbooks/**
-      - plugins/**
-      - ansible.cfg
-      - scripts/requirements-lint.txt
-      - scripts/lifecycle-jobs.py
-      - tests/lifecycle/**
-      - docs/OPERATIONS.md
-      - docs/POSTGRES.md
-      - docs/NETWORK.md
-      - .github/workflows/lifecycle.yml
   push:
     branches: [main]
     paths:
