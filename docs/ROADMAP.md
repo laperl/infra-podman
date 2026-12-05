@@ -20,7 +20,7 @@ El contenido y el criterio de hecho de cada fase están en [`SPEC.md`](SPEC.md),
 
 | Tema | Cuándo | Notas |
 | --- | --- | --- |
-| Protección de `main` | Pendiente de que el operador la active | El repo es público desde el 2026-11-13 (R54), así que GitHub ya la permite en una cuenta gratuita. Reglas a activar: SPEC 5.2 |
+| Protección de `main` | Hecha (2026-12-05), R68 | Ruleset `no_commits_en_main`, activo desde el 2026-11-15 y completado el 2026-12-05 con `lifecycle-ok` (que arranca en todos los PR desde #93) y *Squash* como único método. Reglas y cómo comprobarlo: SPEC 5.2 (`gh api repos/laperl/infra-podman/rulesets/27317650`) |
 | Token de lectura de GHCR más seguro | Cuando un servidor tenga que descargar la primera imagen propia (SPEC 5.6). En la fase 1 no hace falta, porque las imágenes son oficiales | Hoy: token clásico `read:packages` sin caducidad (R13). GHCR no admite tokens de grano fino. Opciones a evaluar: caducidad corta con rotación desde KeePassXC; una cuenta de GitHub aparte, solo de lectura y con acceso únicamente a estos paquetes, para limitar lo que expone el token; u otras que se encuentren |
 | Copia de seguridad de `infra-pro.kdbx` | Resuelta a mano (2026-11-03) | El operador la guarda en un sitio cifrado y hace copias manuales periódicas. Es crítica: la clave de restic vivirá ahí (SPEC 4.11). Nunca en Git (SPEC 8) |
 | Copia automática de `infra-pro.kdbx` | Fase posterior, cuando esté el disco USB del servidor principal | Sincronizar el kdbx al disco USB-C del servidor principal al conectarlo o cuando haga falta. Llega cifrado por KeePassXC |
