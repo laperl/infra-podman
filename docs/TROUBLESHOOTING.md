@@ -58,6 +58,7 @@ Qué hacer cuando algo falla, ordenado por pieza. Busca el mensaje que ves (Ctrl
 | `deploy.sh: falta …/allowed_signers (ver docs/SIGNING.md)` | Falta tu lista de claves de confianza | [`SIGNING.md`](SIGNING.md), paso 2 |
 | `deploy.sh: … no puede apuntar a un fichero del repo` (o `del repo de datos`) | `allowed_signers` es un enlace a un fichero de uno de los repos. Así cualquiera con acceso al repo podría añadir su clave (R4) | Que sea un fichero propio en `~/.config/infra-podman/` |
 | `gpg.ssh.allowedSignersFile needs to be configured and exist` | Al comprobar un tag a mano, git no sabe qué claves son de confianza | Configúralo en ese repo ([`SIGNING.md`](SIGNING.md)). A `deploy.sh` no le afecta |
+| El PR no deja mergear: «Commits must have verified signatures» | Hay un commit sin firmar en la rama del PR (por ejemplo, un `git merge main` local). Bloquea el *Squash and merge* aunque el commit final lo firme GitHub (R68) | Firma de nuevo los commits del PR: `git rebase --exec 'git commit --amend --no-edit -S' origin/main` y `git push --force-with-lease`. Para poner al día una rama, `git rebase`, nunca `git merge` |
 | GitHub muestra el tag como «no verificado» | La clave no está dada de alta en GitHub como **Signing Key**, o el correo no está verificado. `deploy.sh` sí lo verifica, y es quien decide | [`SIGNING.md`](SIGNING.md), paso 3 (ROADMAP) |
 
 ## 3. Usuario de servicio
@@ -186,6 +187,7 @@ Los errores salen en GitHub, en el PR: pestaña **Checks**, en el job en rojo, c
 | `image-updates` falla con `cannot read … from the registry` o `cannot list the tags of …` | Docker Hub no respondía o ha limitado las descargas | Lánzalo otra vez a mano (Actions → `image-updates` → Run workflow). Si sigue, avísame |
 | `Platforms: not an index` o sin `linux/arm64` en la imagen nueva | Esa versión no trae las dos arquitecturas | No la uses todavía; avísame (D6) |
 | `Expected Podman 4.9` | La máquina de GitHub trae otra versión de Podman | Avísame: hay que revisar el workflow |
+| El PR espera `lifecycle-ok` («Expected — Waiting for status to be reported») | El PR se creó antes del 2026-12-05 (#93) y su último commit no lanzó `lifecycle`, o alguien ha vuelto a poner `paths:` en su `pull_request` (lo impide un test) | Un commit nuevo en la rama del PR lanza `lifecycle`: pide a Claude que la ponga al día con `git rebase origin/main` y `git push --force-with-lease` |
 | El mismo fallo 5 veces seguidas | — | Claude para y te pregunta (`CLAUDE.md`) |
 
 ## 11. Firefly III
