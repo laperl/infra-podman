@@ -273,6 +273,19 @@ Cómo funcionan: [`OBSERVABILITY.md`](OBSERVABILITY.md). Sus logs: `sudo journal
 
 Lo propio de LiteLLM está en [`services/litellm.md`](services/litellm.md). Sus logs, en el servidor principal: `sudo journalctl _SYSTEMD_USER_UNIT=prod-litellm-<instancia>.service -n 50` (en JSON, sin los prompts).
 
+**Diagnóstico en orden.** Una petición pasa por: el cliente → Tailscale → la instancia → el servidor de modelos. Busca el primer eslabón que falla, en este orden, en la máquina de LiteLLM:
+
+| # | Pregunta | Orden | Bien si… |
+| --- | --- | --- | --- |
+| 1 | ¿La instancia está sana? | `./deploy.sh plan check --limit servidor` | `prod-litellm-<instancia>: en marcha, sano` |
+| 2 | ¿Responde y pide clave? | `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:<puerto>/v1/models` | `401` |
+| 3 | ¿Acepta tu clave y sirve sus modelos? | La prueba de [`services/litellm.md`](services/litellm.md), 11.2 | Los modelos del inventario |
+| 4 | ¿Llega al servidor de modelos? | El mismo `check`, apartado «SERVICIOS DE FUERA»; el `apply` lo prueba también desde dentro del contenedor | `responde` |
+| 5 | ¿El servidor de modelos funciona sin LiteLLM? | `curl -fsS http://172.17.0.1:<puerto>/health`, y una petición directa a él | `200` |
+| 6 | ¿Llega el cliente? | Desde su máquina, `curl -s -o /dev/null -w '%{http_code}\n' http://<nombre en la tailnet>:<puerto>/v1/models` | `401` |
+
+El primero que no dé lo esperado es el eslabón roto: su fila, abajo.
+
 | Lo que ves | Por qué | Qué hacer |
 | --- | --- | --- |
 | `Instance … of litellm_instances (roles/litellm/defaults/main.yml, docs/services/litellm.md, section 5): …` | Un ajuste de esa instancia no vale. El final del mensaje dice cuál: un modelo con `api_key` o `api_base` en el inventario, un `server:` que no está en `litellm_model_servers`, un modelo sin `ext-` en la instancia externa (o con `ext-` en la local), `egress: true` en la local, un servidor de modelos fuera de su `egress`… | Corrígelo como dice. La regla de fondo: lo local, solo con `server:` y sin `keys:`; lo externo, con `keys:` y modelos `ext-…` (R66) |
@@ -285,5 +298,10 @@ Lo propio de LiteLLM está en [`services/litellm.md`](services/litellm.md). Sus 
 | `plan check` dice `… no responde: lo necesita litellm` | Lo mismo, visto por `check` | Igual que la fila anterior |
 | Un cliente recibe `400` con `Content blocked: … pattern detected` | El filtro de datos personales de la instancia externa encontró algo (un IBAN, un DNI, un correo…). Es lo esperado | Quita el dato o usa el modelo local. Si es un falso positivo que se repite, ajusta `litellm_personal_data_patterns` |
 | Un cliente recibe `401` | Le falta la clave, o no es la de esa instancia: cada instancia tiene la suya | La clave maestra de esa instancia, de KeePassXC. La local y la externa no comparten clave |
-| Un modelo local responde `401` o `Unauthorized` en los logs | La clave de su servidor de modelos no coincide con la que él pide | Comprueba que la de KeePassXC es la del `--api-key` de vLLM; si la cambiaste, `--rotate` y `apply litellm` |
+| Un modelo local responde `401` o `Unauthorized` en los logs | La clave de su servidor de modelos no coincide con la que él pide | La entrada de KeePassXC tiene que ser la que usa el servidor: el `--api-key` de vLLM o su variable `VLLM_API_KEY`. Corrígela, `./deploy.sh secrets --rotate <servidor>-api-key --limit servidor` y reinicia la instancia (`svc systemctl --user restart prod-litellm-<instancia>.service`): `apply` no la reinicia ([`services/litellm.md`](services/litellm.md), 11.4) |
+| Un cliente recibe `400`, y en los logs: `user_api_key_auth(): Exception occured - No connected db` | **La clave no es la clave maestra de esa instancia.** LiteLLM busca entonces una clave virtual en su base de datos, y en la fase 4a no la tiene. No falta ninguna base: la clave es otra | La del cliente: la clave vieja guardada, otra instancia o un espacio de más al pegarla. Compruébala con la prueba 3 del diagnóstico y vuelve a ponerla en el cliente (en opencode, `/connect`) |
+| En los logs, todas las peticiones vienen de `10.90.x.x` o `10.89.x.x` | Con Podman sin root, LiteLLM ve como origen la puerta de enlace de su red, no la máquina del cliente. Es normal | Para saber qué cliente es: sus propios logs o, en la máquina, `tailscale status` mientras hace la petición |
+| Un cliente no llega por Tailscale (`000` o `Could not resolve host`) y en la máquina responde | Usa el alias de SSH (el de `--limit`), que solo conoce tu `~/.ssh/config`, en vez del nombre de la máquina en la tailnet. O falta su `tailscale serve` | El nombre de `tailscale status`, o su IP `100.x`. Y en la máquina, `sudo tailscale serve status` debe mostrar el puerto de la API |
+| Un servidor de modelos de Docker no aparece en `172.17.0.1` tras añadir su `-p` | Docker solo publica puertos al crear el contenedor | Reinicia su servicio para que se cree de nuevo. `ss -lnt \| grep <puerto>` debe mostrar las dos direcciones |
+| La transcripción (`whisper-1`) falla y el chat funciona | El servidor de voz está parado, cargando, o no acepta ese audio | El paso 5 del diagnóstico con él: `/health` y una transcripción directa, `curl -F model=whisper-1 -F file=@<audio> http://172.17.0.1:<puerto>/v1/audio/transcriptions`. Si directa falla, es el servidor de voz; si directa va y por LiteLLM no, los logs de la instancia |
 | `Not in the inventory of …, left running as they are: litellm-<instancia>` | Has quitado la instancia del inventario y sigue en marcha | Vuelve a declararla y `./deploy.sh apply litellm --limit servidor --retire <instancia>` |
