@@ -16,6 +16,8 @@
 #   obs-agent       4    the observability agents look healthy (obs-agent job)
 #   restore-local   5.1  a broken database restored under another name, checked, swapped
 #   restore-server    5.2  a database restored from the main server's volume, with only the restic key
+#   restore-script  5    scripts/restore-db.sh: verify from the local copy and from the main server's
+#                        volume, a broken database reported as DISTINTAS, and --swap
 #   data-repo       5.3  the data repository from the local copy
 #   lost-laptop     5.4  the data repository from the main server's volume, cloned as on a new laptop
 # prod- names become dev-, prod ports 18xxx the DEV ones 17xxx (R63), and the placeholders (<…>) the values of the runner (the
@@ -59,7 +61,8 @@ substitute() {
     -e "s|<imagen_de_restic>|$restic_image|g" \
     -e 's|<instalación>/dev-laptop|ci-site/dev-localhost|g' \
     -e "s|~/infra-podman-datos-restaurados|$work/data-restored|g" \
-    -e "s|~/infra-podman-data|$work/data-lost|g"
+    -e "s|~/infra-podman-data|$work/data-lost|g" \
+    -e "s|^scripts/restore-db.sh |$here/../../scripts/restore-db.sh --env dev |"
 }
 
 # run <block> [stdin file]: prints the output; fails with its last lines. The blocks of
@@ -214,6 +217,45 @@ case $step in
     sql "DROP DATABASE ${db}_restaurada"
     echo "::notice title=Restore (5.2)::a database restored from the main server's volume, without its server, with only the restic key"
     ;;
+  restore-script)
+    script=$here/../../scripts/restore-db.sh
+    # The main server is this machine: an ssh that runs the command here, as the one in run().
+    mkdir -p "$work/bin"
+    cat >"$work/bin/ssh" <<'SSH'
+#!/usr/bin/env bash
+while [[ ${1:-} == -* ]]; do [[ $1 == -n ]] && exec </dev/null; shift; done
+[[ ${1:-} == servidor ]] || exit 99
+shift
+exec bash -c "$*"
+SSH
+    chmod 755 "$work/bin/ssh"
+    export PATH="$work/bin:$PATH"
+    run restore-script-local
+    expect restore-script-local '^IGUALES'
+    expect restore-script-local '^VERIFICADA'
+    run restore-script-server "$(keyfile)"
+    expect restore-script-server '^IGUALES'
+    if compgen -G '/dev/shm/restore-db.*' >/dev/null; then fail "the script left the plain dump in /dev/shm"; fi
+    [[ $(sql "SELECT count(*) FROM pg_database WHERE datname = '${db}_restaurada'") == 0 ]] ||
+      fail "the script left ${db}_restaurada"
+    # A broken database: verify reports it (exit 3) and does not touch it; --swap restores it.
+    sql "DELETE FROM app.t WHERE n <= 10" "$db"
+    rc=0
+    "$script" --env dev pg-main "$db" >"$work/verify-broken.out" 2>&1 || rc=$?
+    [[ $rc == 3 ]] || fail "verify of a broken database ended with $rc, expected 3: $(tail -5 "$work/verify-broken.out" | tr '\n' ' ')"
+    grep -qE '^app\.t\|990\|1000$' "$work/verify-broken.out" || fail "verify does not show app.t 990 against 1000"
+    [[ $(rows "$db") == 990 ]] || fail "verify touched the database in use"
+    rc=0
+    "$script" --env dev --swap pg-main "$db" <<<"wrong" >"$work/swap-no.out" 2>&1 || rc=$?
+    [[ $rc == 1 && $(rows "$db") == 990 ]] || fail "--swap changed the database without the right name"
+    "$script" --env dev --swap pg-main "$db" <<<"$db" >"$work/swap.out" 2>&1 ||
+      fail "--swap failed: $(tail -5 "$work/swap.out" | tr '\n' ' ')"
+    grep -q '^CAMBIADA' "$work/swap.out" || fail "--swap does not say CAMBIADA"
+    [[ $(rows "$db") == 1000 ]] || fail "after --swap, $db does not hold the restored data"
+    [[ $(rows "${db}_antigua") == 990 ]] || fail "--swap did not keep the broken database as ${db}_antigua"
+    sql "DROP DATABASE ${db}_antigua"
+    echo "::notice title=Restore script (5)::verify from the local copy and the main server's volume (IGUALES), a broken database reported (exit 3) and restored with --swap"
+    ;;
   data-repo)
     run data-repo
     expect data-repo 'lifecycle data'
@@ -230,7 +272,7 @@ case $step in
     rm -rf "$work/data-lost"
     echo "::notice title=Lost laptop (5.4)::data repository recovered from the main server's volume with only the restic key"
     ;;
-  *) echo "usage: $0 deployed|status|run-now|healthy|firefly|pgadmin|firefly_importer|litellm|restore-local|restore-server|data-repo|lost-laptop" >&2; exit 2 ;;
+  *) echo "usage: $0 deployed|status|run-now|healthy|firefly|pgadmin|firefly_importer|litellm|restore-local|restore-server|restore-script|data-repo|lost-laptop" >&2; exit 2 ;;
 esac
 rm -f "$work/key"
 echo "ok: $step"
