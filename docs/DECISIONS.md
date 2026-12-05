@@ -74,6 +74,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **Decisión:** no se crean rulesets ni reglas de protección de rama mientras el plan sea gratuito.
 - **Motivo:** comprobado en el formulario de rulesets de este repo: «Your rulesets won't be enforced on this private repository until you move to GitHub Team organization account». Confirma SPEC 5.2: el control es el tag firmado.
 - **SPEC:** sección 7.2 (plan de GitHub).
+- **Sustituida por R68** (2026-12-05): el aviso era de cuando el repo era privado. Desde que es público (R54), los rulesets se aplican con la cuenta gratuita.
 
 ### R11. La contraseña maestra no pasa por ansible-navigator
 
@@ -749,3 +750,17 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **Lo que se acepta:** cambiar la ruta cambia las unidades de Postgres, Firefly, pgAdmin, el backup y la copia: el `apply` las reinicia. Los datos no se tocan (`POSTGRES_PASSWORD_FILE` solo se lee al crear una base vacía).
 - **Aprobada por:** el operador, el 2026-12-02.
 - **SPEC:** 4.5 (Entrega).
+
+## 2026-12-05
+
+### R68. `main` protegida con un ruleset, sin bypass (sustituye a R10)
+
+- **Decisión:** `main` se protege con el ruleset de repositorio `no_commits_en_main`, que apunta a la rama por defecto, con las reglas de SPEC 5.2: solo por PR y solo *Squash*; checks obligatorios `lint`, `quadlet-forward` y `lifecycle-ok`, de GitHub Actions; commits firmados; sin force-push ni borrado; 0 aprobaciones. Lista de bypass vacía. Activo desde el 2026-11-15 (el operador lo creó tras hacer público el repo, R54) y completado el 2026-12-05 con `lifecycle-ok` y *Squash* como único método.
+- **Ruleset y no protección clásica:** GitHub los ofrece en repos públicos con el plan gratuito; varios pueden aplicarse a la vez, tienen estado (activo o desactivado, sin borrarlos) y cualquiera con lectura los ve, así que se comprueban con `gh api` sin sesión. No se usan los dos a la vez: serían dos sitios que mantener.
+- **`lifecycle-ok` y no los jobs uno a uno:** los jobs de `lifecycle` corren según lo que cambia el PR (R61); un job saltado por su `if` cuenta como éxito, y `lifecycle-ok` falla si alguno falla o se cancela. Para que el check llegue siempre, `lifecycle` arranca en todos los PR, sin filtro de `paths` (#93): un workflow que no arranca deja su check pendiente y el PR bloqueado. No se exige `build-test-publish` (`ee-image`): publica la imagen, no prueba el cambio, y solo corre si cambia lo suyo.
+- **Sin «Require branches to be up to date»:** con PR apilados obligaría a poner al día cada uno, y el push a `main` ya ejecuta `lifecycle` entero antes del tag (`WORKFLOW.md`).
+- **Sin bypass:** con bypass para el administrador, cualquier proceso con su identidad podría saltarse el CI o empujar a `main`, incluida una IA que actúe en su nombre. La salida de emergencia es desactivar el ruleset, que deja rastro en su historial. El control efectivo sigue siendo el tag firmado (SPEC 5.2).
+- **Descartado:** un segundo workflow con el mismo nombre que pase siempre en los PR de docs (lo que sugería la documentación antigua de GitHub): dos ficheros que tienen que coincidir. El bypass «solo para PR»: permite mergear con el CI en rojo, justo lo que se quiere impedir.
+- **Lo que no cubre:** los tags. No crearlos sigue siendo una regla de proceso para las IA; `deploy.sh` solo acepta los firmados por el operador.
+- **Aprobada por:** el operador, el 2026-12-05.
+- **SPEC:** 5.2, 5.4 y 9.
