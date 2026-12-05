@@ -1384,6 +1384,9 @@ jobs:
       - name: "Manual: restore from the main server's volume, without its server (5.2)"
         run: $OPS restore-server 2>&1 | tee -a all.log
 
+      - name: "Manual: the restore script, local and from the main server, verify and swap (5)"
+        run: $OPS restore-script 2>&1 | tee -a all.log
+
       - name: "Manual: the data repository, from the local copy and as on a new laptop (5.3, 5.4)"
         run: |
           $OPS data-repo 2>&1 | tee -a all.log

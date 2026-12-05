@@ -8,6 +8,7 @@ El día a día: qué hay en marcha, cómo van las copias, cómo lanzar algo a ma
 - Usan la función `svc` de [`SETUP.md`](SETUP.md), paso 12, que tienes en tu `~/.bashrc` del portátil y del servidor principal. Hace falta porque los contenedores son de `svc_runner`, no tuyos. Pide la contraseña de sudo de esa máquina.
 - Lo que va entre `<…>` lo cambias tú. Por ejemplo, `<base>` por el nombre de una base de datos.
 - **`main` es la instancia de Postgres de los ejemplos:** cambia `pg-main` por `pg-<tu instancia>` ([`NAMING.md`](NAMING.md), apartado 3).
+- **`servidor` es tu alias de ssh del servidor principal.** Si entras con otro nombre (por ejemplo `gx10`), cámbialo en las órdenes de `ssh` y `scp`.
 - **En DEV** (en `vm`): cambia `prod` por `dev`. Lo del servidor principal también se hace en `vm`, sin `ssh servidor`, y la carpeta de las copias es `<instalación>/dev-vm`.
 - Los bloques de este manual están **probados**: el CI (workflow `lifecycle`) los ejecuta tal cual en cada PR. Lo que depende de SELinux o Tailscale, que el CI no tiene, está marcado **«por comprobar en el portátil»**.
 
@@ -291,6 +292,26 @@ Reglas, en todos los casos:
 - **El volcado sin cifrar no toca ningún disco.** Va de restic directo a Postgres o, como mucho, pasa por la memoria (`/dev/shm`) y se borra.
 - Para leer las copias **basta la clave de restic** (`backup-restic-password` en KeePassXC).
 
+**Lo normal: el script.** `scripts/restore-db.sh`, en el portátil y desde tu copia del repo, hace 5.1 o 5.2 de una vez. Restaura con el nombre `<base>_restaurada`, compara las filas de cada tabla con la base en uso y borra la restaurada. Si algo falla, también la borra, y el volcado sin cifrar nunca queda en el servidor principal. `-h` lo explica todo. Las órdenes de 5.1 y 5.2 quedan como plan B, si el script falla.
+
+Comprobar la copia local:
+
+<!-- test: restore-script-local -->
+```bash
+scripts/restore-db.sh pg-main <base>
+```
+
+Comprobar la del servidor principal. Te pedirá allí la contraseña de sudo y la clave de restic:
+
+<!-- test: restore-script-server -->
+```bash
+scripts/restore-db.sh --server servidor pg-main <base>
+```
+
+- Sale `IGUALES` si la copia tiene las mismas filas que la base en uso. Si algo ha cambiado después de la copia, sale `DISTINTAS` con las tablas y sus filas (solo números) y termina con 3: no es un fallo.
+- **Para restaurar de verdad**, lo mismo con `--swap`. Antes, para la aplicación que usa la base y cierra pgAdmin: el script no la cambia si alguien está conectado. Te pide que escribas el nombre de la base y deja la de antes como `<base>_antigua`. Al terminar te dice cómo deshacerlo y qué falta (`apply postgres`, arrancar la aplicación).
+- Otra copia que no sea la más nueva: `--snapshot <ID>` (apartado 2).
+
 ### 5.1 Desde la copia local
 
 En el portátil. No para nada: la base que tienes sigue funcionando.
@@ -338,6 +359,8 @@ svc podman exec prod-pg-main psql -U "$superuser" -d postgres -1 \
 Para cuando la copia local no está o no sirve. Se lee **directamente del volumen del servidor principal**: no hace falta su servidor de copias ni su contraseña, solo la clave de restic. Funciona aunque el servidor esté caído.
 
 **Paso 1, en el servidor principal.** Saca el volcado a la memoria del servidor principal, no a su disco.
+
+**Ojo: en el servidor principal, no en el portátil.** En otra máquina, podman crea en silencio un volumen vacío con ese nombre y restic contesta `repository does not exist`. Si te pasa, borra ese volumen vacío en esa máquina (`svc podman volume rm prod-backup-server-data`), **nunca en el servidor principal**.
 
 - `<imagen_de_restic>`: la línea que da en el portátil `sudo sed -n 's/^Image=//p' ~svc_runner/.config/containers/systemd/prod-backup.container`. Es la misma que `restic_image` en `playbooks/group_vars/all/images.yml`.
 - `<instalación>`: tu `infra_site` (por ejemplo, `laperl`).
