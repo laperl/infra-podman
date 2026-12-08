@@ -64,7 +64,7 @@ Eres el ingeniero que implementa esta plataforma para un operador único. Eres e
 | D11 | **Servicios con datos sin rollback automático de imagen.** Si falla el healthcheck tras un cambio, se detiene y se avisa para intervención humana |
 | D12 | **GitHub**: el repo de código es público (R54); el repo de datos y **GHCR**, privados |
 | D13 | **Tags y commits firmados con la clave SSH** del operador, servida por el agente SSH de KeePassXC |
-| D14 | Claude solo accede al repositorio y abre pull requests. opencode con IA local solo en DEV. **Ninguna IA ejecuta el `apply`** |
+| D14 | Claude solo accede al repositorio y abre pull requests. opencode con IA local solo en DEV y, en el portátil, solo dentro de su contenedor aislado (fase 5a, R69; propuesta pendiente de aprobación). **Ninguna IA ejecuta el `apply`** |
 | D15 | La dirección y el puerto de vLLM son **parámetros** (`vllm_host`, `vllm_port`), nunca valores fijos en el código |
 
 ## 4. Arquitectura técnica
@@ -312,6 +312,7 @@ Cada fase termina en un PR (o varios pequeños) y no se pasa a la siguiente sin 
 | **2b. Contrato de aplicaciones** (R53) | Lo común para añadir aplicaciones sin copiar código de otra: guardarraíles en el CI (copia de referencia de las unidades, puertos, límites y endurecimiento), piezas comunes de los roles, perfiles de base de datos y de red, lista de puertos, copias por aplicación, retirar y purgar, y la skill que guía el alta. pgAdmin se añade después, con ella | Las unidades de Postgres, Firefly y los backups son idénticas a `tests/quadlet/golden` salvo los cambios que anuncie cada PR; `lifecycle` en verde; `plan` en producción sin cambios no anunciados; una aplicación nueva se añade con la skill sin tocar `deploy.sh` ni los demás roles |
 | **3. Observabilidad** (R62) | Según 4.8, en PR pequeños. **3a:** VictoriaMetrics y VictoriaLogs en el servidor principal, con sus métricas, las de su GPU y sus logs; se apaga lo de Docker. **3b, cuando el disco USB cifrado esté montado:** traslado del directorio al disco, y métricas y logs del portátil | **3a:** métricas y logs del servidor visibles en las interfaces web; la retención es la del inventario; sobrevive a un reinicio; nada escucha fuera de `127.0.0.1` salvo lo expuesto con `tailscale serve`; un segundo `apply` sin cambios; Prometheus y Grafana de Docker apagados. **3b:** con el portátil sin conexión unas horas, al volver llegan sus métricas y sus logs de ese tiempo sin huecos; el directorio está en el disco cifrado y se abre en otra máquina con la clave de recuperación |
 | 4. LiteLLM (en curso, R66) | **4a:** pasar LiteLLM a Quadlet como aplicación de la plataforma, con dos instancias (local y externa) y los servidores de modelos como parámetros. **4b:** su base en una instancia de Postgres en el servidor principal cuando lleguen las virtual keys | **4a:** los modelos de hoy responden en las dos instancias, por Tailscale; nada escucha fuera de `127.0.0.1` salvo lo expuesto con `tailscale serve`; un segundo `apply` sin cambios; cada `apply` comprueba con el propio LiteLLM que lo instalado funciona (`/health/readiness` responde y los modelos de cada instancia son los del inventario), no solo que el contenedor arranca; la instancia local no tiene claves de terceros; la unidad vieja retirada. **4b:** una clave virtual limitada a sus modelos funciona, y otra sin permiso para un modelo es rechazada |
+| 5a. opencode en el portátil (propuesta, R69) | En el portátil, con [`services/opencode.md`](services/opencode.md): contenedor Quadlet sin root con el usuario `svc_agent` (7.3), salida solo hacia la instancia local de LiteLLM, código como `git bundle` y parches, endurecimiento de 4.9. No espera a la 1b: no toca los servidores | Desde el contenedor, LiteLLM local responde y no se llega a internet, a la red local, al `127.0.0.1` del portátil ni a otro puerto del servidor; dentro no hay nada del operador; un parche de opencode se aplica con `git am` en el clon del operador; un segundo `apply` sin cambios |
 | 5. Agentes (más adelante) | OpenClaw, SearXNG y audio con el endurecimiento de 4.9; control de salida por usuario tras una prueba previa (sección 7); evaluar el disparador del segundo usuario | Un contenedor de agente no alcanza la LAN, Tailscale ni Postgres salvo lo permitido |
 | 6. Análisis de logs (más adelante) | Exportar journald, limpiar datos sensibles y analizar con el vLLM local en solo lectura, sin herramientas | Un log con instrucciones maliciosas no provoca ninguna acción |
 
@@ -357,6 +358,8 @@ Son supuestos razonables pero no comprobados. Si alguno falla, detente y propón
 ### 7.3 Disparador para un segundo usuario de servicio
 
 Se evalúa si un agente (por ejemplo OpenClaw) recibe capacidad amplia de ejecutar comandos o procesa contenido no confiable teniendo credenciales. Añadirlo es cambiar una variable para servicios sin datos; los servicios con datos requieren migrar su volumen.
+
+**Propuesta (R69):** opencode en el portátil cumple el disparador; se propone el usuario `svc_agent`.
 
 ## 8. Prohibiciones
 

@@ -764,3 +764,26 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **Lo que no cubre:** los tags. No crearlos sigue siendo una regla de proceso para las IA; `deploy.sh` solo acepta los firmados por el operador.
 - **Aprobada por:** el operador, el 2026-12-05.
 - **SPEC:** 5.2, 5.4 y 9.
+
+## 2026-12-08
+
+### R69. opencode en el portátil, solo dentro de su contenedor (propuesta; cambiaría D14)
+
+> **Propuesta, pendiente de aprobación.** Se aprueba al mergear el PR que la trae; hasta entonces D14 no cambia.
+
+- **Decisión propuesta:** opencode puede usarse en el portátil **solo dentro de un contenedor Quadlet sin root**, con un usuario de servicio propio (`svc_agent`, disparador de SPEC 7.3), sin nada del operador dentro (ni su `~`, ni su agente SSH, ni credenciales de GitHub), con salida solo hacia la instancia local de LiteLLM del servidor y con el código entrando y saliendo como `git bundle` y parches. Será la fase 5a. Hasta que exista, en el portátil solo con un perfil de permisos de solo lectura y nunca con `--auto`. La ficha completa: [`services/opencode.md`](services/opencode.md).
+- **Motivo:** el operador usa hoy opencode en el portátil (2026-12-08), fuera de D14, porque una VM pesa demasiado para el día a día. En el portátil, opencode corre con su usuario y ve su agente SSH, sus claves, `deploy.sh` y el repo de datos: podría firmar un tag o desplegar. Los permisos de opencode son un filtro dentro del mismo proceso, no una barrera.
+- **Por qué un usuario aparte:** con `svc_runner`, un escape del contenedor vería los secretos de Podman de Firefly y Postgres; con el del operador, sus claves. Un agente que ejecuta órdenes es justo el disparador de SPEC 7.3.
+- **Por qué bundle y parches, y no un repo compartido:** si el operador ejecutara `git` en un árbol que el agente puede escribir, un hook o una configuración plantados por el agente se ejecutarían como el operador. Un bundle y un parche son datos inertes. Es el flujo de «orden» que ya existe (`WORKFLOW.md`).
+- **Lo que se acepta:**
+  - `egress` limita por dirección, no por puerto: sin más, el contenedor llegaría a cualquier puerto que el servidor sirva por Tailscale. Se propone una regla de nftables por usuario, que es la prueba que SPEC 7.1 ya pide para la fase 5.
+  - La contraseña del servidor de opencode solo se lee de una variable (🔍): misma excepción de SPEC 4.5 que LiteLLM (R66).
+- **Descartado:**
+  - **chroot:** no aísla red, procesos ni usuario, y necesita root.
+  - **toolbox y distrobox:** comparten el `$HOME` y los sockets del operador; no son una barrera.
+  - **Una VM:** la barrera más fuerte, pero es lo que el operador no quiere por el peso.
+  - **bubblewrap o firejail:** otra herramienta que mantener fuera de la plataforma; firejail, además, es setuid root. Podman ya da lo mismo con las reglas, el CI y el endurecimiento que existen.
+  - **Solo los permisos de opencode:** filtro, no barrera (su comprobación de rutas en la shell es «best effort»).
+- **Lo que decide el operador antes de implementar:** las preguntas de [`services/opencode.md`](services/opencode.md), apartado 4 (usuario, 5a antes de 1b, imagen, regla de nftables, siempre en marcha).
+- **Aprobada por:** pendiente.
+- **SPEC:** D14, 6 (fase 5a) y 7.3.
