@@ -146,7 +146,7 @@ Mientras dura, no se pierde nada: cada máquina guarda en su cola y en su journa
 ## 7. El disco del almacén
 
 - **LUKS2**, preparado a mano una vez ([`OPERATIONS.md`](OPERATIONS.md), apartado 6): formatear y cifrar es irreversible y Ansible no lo hace. Ansible comprueba que el directorio está montado y cifrado, y se para si no lo está.
-- **Se abre solo al arrancar** con un fichero de clave del disco interno de la máquina (el servidor principal no tiene TPM, R69). **En cualquier otra máquina**, con la clave de recuperación. Las dos, en KeePassXC.
+- **Se abre solo al arrancar** con un fichero de clave del disco interno de la máquina (el servidor principal no tiene TPM, R70). **En cualquier otra máquina**, con la clave de recuperación. Las dos, en KeePassXC.
 - **Btrfs con un subvolumen por uso**; el almacén tiene el suyo, `@obs`, montado en `/srv/obs` y de `svc_runner`.
 - **Si la máquina arranca sin el disco**, arranca igual. El almacén no arranca; las demás máquinas siguen acumulando.
 - **Sin copia de seguridad:** si el disco muere, se pierde la historia. Se acepta (R62).

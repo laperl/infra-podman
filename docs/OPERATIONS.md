@@ -447,7 +447,7 @@ La copia local del portátil nuevo empieza vacía. El servidor principal sigue g
 
 ## 6. El disco cifrado del almacén
 
-El disco USB del servidor principal donde vive el almacén de la observabilidad (SPEC 4.8, R62, R69): LUKS2 con dos llaves y Btrfs con un subvolumen por uso. Cómo encaja: [`OBSERVABILITY.md`](OBSERVABILITY.md), apartado 7. Todo se hace a mano y una vez; Ansible solo comprueba que el almacén está en un dispositivo cifrado.
+El disco USB del servidor principal donde vive el almacén de la observabilidad (SPEC 4.8, R62, R70): LUKS2 con dos llaves y Btrfs con un subvolumen por uso. Cómo encaja: [`OBSERVABILITY.md`](OBSERVABILITY.md), apartado 7. Todo se hace a mano y una vez; Ansible solo comprueba que el almacén está en un dispositivo cifrado.
 
 | Pieza | Valor |
 | --- | --- |
@@ -497,7 +497,7 @@ En `/etc/fstab`, con el uid de `id -u svc_runner`:
 ```
 
 - `nofail` y la espera corta: sin el disco, la máquina arranca igual.
-- `x-systemd.before=user@<uid>.service`: con `nofail`, el montaje no va antes de `local-fs.target`; así se monta antes de que arranquen los contenedores de `svc_runner` (R69).
+- `x-systemd.before=user@<uid>.service`: con `nofail`, el montaje no va antes de `local-fs.target`; así se monta antes de que arranquen los contenedores de `svc_runner` (R70).
 
 Después, `sudo findmnt --verify`, `sudo mkdir -p /srv/obs`, `sudo systemctl daemon-reload`, `sudo systemctl start systemd-cryptsetup@usbcdata.service`, `sudo mount /srv/obs` y `sudo chown svc_runner:svc_runner /srv/obs && sudo chmod 0700 /srv/obs`. Por último, un reinicio de prueba (apartado 6.2).
 
