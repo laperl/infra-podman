@@ -38,7 +38,7 @@ flowchart LR
       vl["prod-obs-logs<br/>VictoriaLogs, 90 días"]
       ts --> vm
       ts --> vl
-      vm --> disk[("Disco USB, LUKS2<br/>TPM + clave de recuperación")]
+      vm --> disk[("Disco USB, LUKS2<br/>fichero de clave + clave de recuperación")]
       vl --> disk
     end
   end
@@ -145,11 +145,12 @@ Mientras dura, no se pierde nada: cada máquina guarda en su cola y en su journa
 
 ## 7. El disco del almacén
 
-- **LUKS2**, preparado a mano una vez: formatear y cifrar es irreversible y Ansible no lo hace. Ansible comprueba que el directorio está montado y cifrado, y se para si no lo está.
-- **Se abre solo al arrancar** con el TPM de la máquina. **En cualquier otra máquina**, con la clave de recuperación, guardada en KeePassXC.
+- **LUKS2**, preparado a mano una vez ([`OPERATIONS.md`](OPERATIONS.md), apartado 6): formatear y cifrar es irreversible y Ansible no lo hace. Ansible comprueba que el directorio está montado y cifrado, y se para si no lo está.
+- **Se abre solo al arrancar** con un fichero de clave del disco interno de la máquina (el servidor principal no tiene TPM, R69). **En cualquier otra máquina**, con la clave de recuperación. Las dos, en KeePassXC.
+- **Btrfs con un subvolumen por uso**; el almacén tiene el suyo, `@obs`, montado en `/srv/obs` y de `svc_runner`.
 - **Si la máquina arranca sin el disco**, arranca igual. El almacén no arranca; las demás máquinas siguen acumulando.
 - **Sin copia de seguridad:** si el disco muere, se pierde la historia. Se acepta (R62).
-- **Hasta que llegue el disco** (fase 3a), el almacén usa el disco interno y solo recibe lo del propio servidor. Los logs del portátil, con datos personales, esperan al disco cifrado (3b).
+- **Hasta que llegue el disco** (fase 3a), el almacén usa el disco interno y solo recibe lo del propio servidor. Los logs del portátil, con datos personales, esperan al disco cifrado (3b, apartado 10).
 
 ## 8. Instalar el almacén (fase 3a)
 
@@ -171,4 +172,46 @@ Después del almacén.
 
 **La primera vez envía todo el journal que hay en la máquina,** no solo lo nuevo: puede tardar unos minutos. VictoriaLogs descarta lo que tenga más de 90 días.
 
-Las demás máquinas (el portátil) esperan a la 3b: el `apply` se niega mientras el almacén no esté en el disco cifrado, porque sus logs llevan datos personales (SPEC 4.8).
+Las demás máquinas (el portátil) esperan a la 3b (apartado 10): el `apply` se niega mientras el almacén no esté en el disco cifrado, porque sus logs llevan datos personales (SPEC 4.8).
+
+## 10. Pasar al disco cifrado y añadir el portátil (fase 3b)
+
+Una vez, con el disco ya preparado y montado en `/srv/obs` ([`OPERATIONS.md`](OPERATIONS.md), apartado 6). Es el traslado del apartado 6, pero dentro de la misma máquina: mientras el almacén está parado, el servidor guarda lo suyo en su cola y en su journal.
+
+**1. Parar el almacén y copiar sus datos** (en el servidor principal):
+
+```bash
+# Parar las dos bases: nadie escribe mientras se copia
+svc systemctl --user stop prod-obs-metrics.service prod-obs-logs.service
+# Copiar conservando dueños, permisos y enlaces (los ficheros de dentro pueden ser de los subuid de svc_runner)
+sudo rsync -aHAX --numeric-ids /home/svc_runner/.local/share/infra-podman/prod-obs/ /srv/obs/
+# Comprobar: no debe listar nada
+sudo rsync -aHAXn --numeric-ids --checksum --itemize-changes /home/svc_runner/.local/share/infra-podman/prod-obs/ /srv/obs/
+```
+
+**2. Cambiar el almacén en el repo de datos,** en `inventory/prod/group_vars/obs_store_hosts.yml`:
+
+```yaml
+obs_store_dir: /srv/obs
+obs_store_encrypted: true
+```
+
+`./deploy.sh plan obs-store --limit servidor`: los cambios son la carpeta de las dos unidades y nada más. Después, `apply` y la comprobación de [`OPERATIONS.md`](OPERATIONS.md), apartado 4. En la web de métricas siguen estando los datos de antes del traslado.
+
+**3. Añadir el portátil,** en el repo de datos:
+
+- En `inventory/prod/hosts.yml`, el portátil en el grupo `obs_agent_hosts`.
+- En `inventory/prod/host_vars/<portátil>.yml`, la dirección del almacén: `obs_agent_store: <servidor>.<tailnet>.ts.net`. Solo en el portátil: el servidor sigue enviando a `127.0.0.1`.
+
+`./deploy.sh plan obs-agent --limit <portátil>`, `apply` y la comprobación de los agentes de [`OPERATIONS.md`](OPERATIONS.md), apartado 4, en el portátil. La primera vez envía todo su journal (apartado 9).
+
+**4. Criterio de hecho de la 3b** (SPEC 6):
+
+- **Sin huecos:** con el portátil encendido y sin conexión unas horas (por ejemplo, `sudo tailscale down`), y después con conexión. En la web de métricas, `node_load1{machine="<portátil>"}` no tiene hueco en ese tiempo. En la de logs, `_HOSTNAME:<portátil> | stats by (_time:5m) count() lineas` tiene líneas en cada tramo de 5 minutos.
+- **En otra máquina con la clave de recuperación:** [`OPERATIONS.md`](OPERATIONS.md), apartado 6.3.
+
+**5. Borrar la carpeta vieja,** pasados unos días sin problemas. Es irreversible:
+
+```bash
+sudo rm -r /home/svc_runner/.local/share/infra-podman/prod-obs
+```

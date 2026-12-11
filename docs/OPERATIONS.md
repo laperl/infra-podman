@@ -25,7 +25,7 @@ El día a día: qué hay en marcha, cómo van las copias, cómo lanzar algo a ma
 | `prod-backup-copy` (envío al servidor principal) | Portátil | **Duerme** y despierta un rato | `prod-backup-copy.timer`, cada hora a y media |
 | `prod-backup-server` (recibe las copias) | Servidor principal | **Siempre** | systemd, al encender |
 | `prod-obs-metrics` y `prod-obs-logs` (el almacén de la observabilidad: VictoriaMetrics y VictoriaLogs, [`OBSERVABILITY.md`](OBSERVABILITY.md)) | Servidor principal | **Siempre** | systemd, al encender |
-| `prod-obs-node` (`node_exporter`), `prod-obs-agent` (`vmagent`), `prod-obs-journal` (Fluent Bit) y, del sistema, `infra-podman-obs-gpu.timer` si hay GPU (los agentes de la observabilidad) | Cada máquina de `obs_agent_hosts` (hoy, el servidor principal) | **Siempre** | systemd, al encender |
+| `prod-obs-node` (`node_exporter`), `prod-obs-agent` (`vmagent`), `prod-obs-journal` (Fluent Bit) y, del sistema, `infra-podman-obs-gpu.timer` si hay GPU (los agentes de la observabilidad) | Cada máquina de `obs_agent_hosts` (el servidor principal y, desde la 3b, el portátil) | **Siempre** | systemd, al encender |
 | `prod-litellm-<instancia>` (LiteLLM, la pasarela de modelos: una local y otra externa, [`services/litellm.md`](services/litellm.md)) | Servidor principal | **Siempre** | systemd, al encender |
 
 Si el portátil estaba apagado a la hora de un temporizador, la tarea se hace al encenderlo. Además, en **tu** usuario del portátil, `infra-podman-backup-notify.timer` mira cada hora cómo van las copias y te avisa en el escritorio si algo falla. No es un contenedor.
@@ -269,9 +269,9 @@ curl -s http://127.0.0.1:18010/health; echo
 curl -s http://127.0.0.1:18011/health; echo
 ```
 
-Tiene que salir `active` dos veces y `OK` dos veces. `sudo tailscale serve status` tiene que mostrar los puertos 18010 y 18011. Sus interfaces web, desde el portátil por Tailscale: `http://<servidor>:18010/vmui` (métricas) y `http://<servidor>:18011/select/vmui` (logs), con el nombre del servidor en tu red de Tailscale.
+Tiene que salir `active` dos veces y `OK` dos veces. Con el disco cifrado, además, el apartado 6.2. `sudo tailscale serve status` tiene que mostrar los puertos 18010 y 18011. Sus interfaces web, desde el portátil por Tailscale: `http://<servidor>:18010/vmui` (métricas) y `http://<servidor>:18011/select/vmui` (logs), con el nombre del servidor en tu red de Tailscale.
 
-Los agentes, en cada máquina que envía (hoy, el servidor principal):
+Los agentes, en cada máquina que envía (el servidor principal y, desde la 3b, el portátil):
 
 <!-- test: healthy-obs-agent -->
 ```bash
@@ -444,3 +444,106 @@ En el servidor principal están tus bases y tu repo de datos. Necesitas tu copia
 7. **Comprueba** que todo está sano (apartado 4).
 
 La copia local del portátil nuevo empieza vacía. El servidor principal sigue guardando todas las anteriores.
+
+## 6. El disco cifrado del almacén
+
+El disco USB del servidor principal donde vive el almacén de la observabilidad (SPEC 4.8, R62, R69): LUKS2 con dos llaves y Btrfs con un subvolumen por uso. Cómo encaja: [`OBSERVABILITY.md`](OBSERVABILITY.md), apartado 7. Todo se hace a mano y una vez; Ansible solo comprueba que el almacén está en un dispositivo cifrado.
+
+| Pieza | Valor |
+| --- | --- |
+| Volumen LUKS y etiqueta de la partición | `usbcdata` (`/dev/mapper/usbcdata`, `/dev/disk/by-partlabel/usbcdata`) |
+| Llave de la máquina | `/etc/cryptsetup-keys.d/usbcdata.key`, solo root; copia en KeePassXC, en base64 |
+| Llave de recuperación | La de `systemd-cryptenroll --recovery-key`, en KeePassXC |
+| Subvolúmenes | `@obs` (montado en `/srv/obs`, de `svc_runner`, 0700), `@backups`, `@models`, `@sync-laptop`, `@media`, `@games` (sin montar hasta que se usen) |
+
+### 6.1 Prepararlo
+
+En el servidor principal. **Borra el disco entero:** antes, `lsblk`, `findmnt` y `sudo lsof /dev/sdX*` para ver que nadie lo usa. Cada orden que destruye algo va después de su prueba en seco.
+
+```bash
+# El disco por su número de serie, no por /dev/sdX (cambia entre arranques)
+DISK='/dev/disk/by-id/usb-<modelo>_<serie>-0:0'
+# Borrar las firmas: primero en seco (--no-act), después sin él
+sudo wipefs --all --no-act "$DISK"-part* "$DISK"
+# Una partición GPT de tipo «Linux LUKS»: primero en seco (--no-act), después sin él
+printf 'label: gpt\nname=usbcdata, type=CA7D7CCB-63ED-4C53-861C-1742536059CC\n' | sudo sfdisk --no-act "$DISK"
+sudo udevadm settle; PART='/dev/disk/by-partlabel/usbcdata'
+# La llave de la máquina: 4 KiB aleatorios, solo root
+sudo install -d -m 0700 /etc/cryptsetup-keys.d
+sudo sh -c 'umask 077 && head -c 4096 /dev/urandom > /etc/cryptsetup-keys.d/usbcdata.key'
+# LUKS2 con esa llave (pide escribir YES) y la de recuperación, que se copia a KeePassXC
+sudo cryptsetup luksFormat --type luks2 --label usbcdata --key-file /etc/cryptsetup-keys.d/usbcdata.key "$PART"
+sudo systemd-cryptenroll --unlock-key-file=/etc/cryptsetup-keys.d/usbcdata.key --recovery-key "$PART"
+sudo cryptsetup open --test-passphrase "$PART"            # escribe la de recuperación: sin salida es que vale
+sudo base64 -w0 /etc/cryptsetup-keys.d/usbcdata.key; echo  # a KeePassXC, atributo protegido; después, clear
+# Btrfs y los subvolúmenes
+sudo cryptsetup open --key-file /etc/cryptsetup-keys.d/usbcdata.key "$PART" usbcdata
+sudo mkfs.btrfs --label usbcdata /dev/mapper/usbcdata
+TOP=$(mktemp -d); sudo mount /dev/mapper/usbcdata "$TOP"
+for s in obs backups models sync-laptop media games; do sudo btrfs subvolume create "$TOP/@$s"; done
+sudo umount "$TOP" && rmdir "$TOP" && sudo cryptsetup close usbcdata
+```
+
+**Abrirlo y montarlo al arrancar.** Copia antes `/etc/crypttab` y `/etc/fstab`. En `/etc/crypttab`, con el UUID de `sudo cryptsetup luksUUID "$PART"`:
+
+```text
+usbcdata UUID=<uuid> /etc/cryptsetup-keys.d/usbcdata.key luks,nofail,headless=true,x-systemd.device-timeout=15s
+```
+
+En `/etc/fstab`, con el uid de `id -u svc_runner`:
+
+```text
+/dev/mapper/usbcdata /srv/obs btrfs subvol=@obs,noatime,compress=zstd:1,nofail,x-systemd.device-timeout=15s,x-systemd.before=user@<uid>.service 0 0
+```
+
+- `nofail` y la espera corta: sin el disco, la máquina arranca igual.
+- `x-systemd.before=user@<uid>.service`: con `nofail`, el montaje no va antes de `local-fs.target`; así se monta antes de que arranquen los contenedores de `svc_runner` (R69).
+
+Después, `sudo findmnt --verify`, `sudo mkdir -p /srv/obs`, `sudo systemctl daemon-reload`, `sudo systemctl start systemd-cryptsetup@usbcdata.service`, `sudo mount /srv/obs` y `sudo chown svc_runner:svc_runner /srv/obs && sudo chmod 0700 /srv/obs`. Por último, un reinicio de prueba (apartado 6.2).
+
+### 6.2 Cómo se ve sano
+
+En el servidor principal:
+
+```bash
+systemctl is-active systemd-cryptsetup@usbcdata.service
+findmnt /srv/obs
+lsblk --inverse --noheadings --output NAME,TYPE "$(findmnt --noheadings --nofsroot --output SOURCE --target /srv/obs)"
+```
+
+Tiene que salir `active`, `/srv/obs` sobre `/dev/mapper/usbcdata[/@obs]` y una capa `crypt`: es lo mismo que comprueba el `apply` del almacén. Si no, [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md), apartado 14.
+
+### 6.3 Abrirlo en otra máquina
+
+Con la clave de recuperación de KeePassXC. Mientras está fuera, el almacén está parado y las máquinas acumulan (sin tardar más de lo que aguanta su cola, [`OBSERVABILITY.md`](OBSERVABILITY.md), apartado 6).
+
+```bash
+# En el servidor principal: parar el almacén, desmontar y cerrar
+svc systemctl --user stop prod-obs-metrics.service prod-obs-logs.service
+sudo umount /srv/obs && sudo systemctl stop systemd-cryptsetup@usbcdata.service
+# En la otra máquina, con el disco conectado: abrir en solo lectura con la clave de recuperación
+sudo cryptsetup open --readonly /dev/disk/by-partlabel/usbcdata usbcdata
+sudo mount -o ro,subvol=@obs /dev/mapper/usbcdata /mnt && sudo ls /mnt
+sudo umount /mnt && sudo cryptsetup close usbcdata
+# De vuelta en el servidor principal
+sudo systemctl start systemd-cryptsetup@usbcdata.service && sudo mount /srv/obs
+svc systemctl --user start prod-obs-metrics.service prod-obs-logs.service
+```
+
+Tiene que listar `logs` y `metrics`. Después, la comprobación del almacén del apartado 4.
+
+### 6.4 Cambiar la llave de la máquina
+
+Si el fichero ha podido salir de la máquina. Los datos no se tocan.
+
+```bash
+# Ver las ranuras: la 0 es el fichero, la 1 la de recuperación
+sudo cryptsetup luksDump /dev/disk/by-partlabel/usbcdata | grep -E '^  [0-9]+: '
+# Un fichero nuevo, añadirlo abriendo con el viejo, y borrar la ranura vieja
+sudo sh -c 'umask 077 && head -c 4096 /dev/urandom > /etc/cryptsetup-keys.d/usbcdata.key.new'
+sudo cryptsetup luksAddKey --key-file /etc/cryptsetup-keys.d/usbcdata.key /dev/disk/by-partlabel/usbcdata /etc/cryptsetup-keys.d/usbcdata.key.new
+sudo cryptsetup luksKillSlot --key-file /etc/cryptsetup-keys.d/usbcdata.key.new /dev/disk/by-partlabel/usbcdata 0
+sudo mv /etc/cryptsetup-keys.d/usbcdata.key.new /etc/cryptsetup-keys.d/usbcdata.key
+```
+
+Comprueba antes, con `luksDump`, que la ranura 0 es la del fichero viejo. Al terminar, la copia nueva en base64 a KeePassXC.

@@ -163,7 +163,7 @@ Métricas y logs de todas las máquinas, guardados en un almacén que hoy está 
 
 - **Almacén, hoy en el servidor principal:** VictoriaMetrics (métricas) y VictoriaLogs (logs), una instancia de cada una, como contenedores Quadlet de `svc_runner` (D1, D3), con imagen por digest. Sin base de datos externa: cada una guarda sus datos en su directorio. Se consultan con la interfaz web que trae cada una; Grafana, solo si un día se echa en falta. Cada aplicación trae su cuadro de mando como código, que se ve en la web de VictoriaMetrics, y sus búsquedas de logs en su página (R65).
 - **Retención:** 1 año de métricas y 90 días de logs, como parámetros del inventario.
-- **Dónde se guardan:** en un directorio que es parámetro del inventario. Su sitio definitivo es un disco USB externo cifrado con LUKS2, que el operador prepara a mano ([`OPERATIONS.md`](OPERATIONS.md), cuando llegue el disco): se abre solo al arrancar con el TPM del servidor y, en cualquier otra máquina, con una clave de recuperación guardada en KeePassXC. Ansible no formatea ni cifra discos: comprueba que el directorio está montado y, si está configurado como cifrado, que lo está. Mientras no haya disco, el directorio vive en el disco interno y solo recibe lo del propio servidor.
+- **Dónde se guardan:** en un directorio que es parámetro del inventario. Su sitio definitivo es un disco USB externo cifrado con LUKS2, que el operador prepara a mano ([`OPERATIONS.md`](OPERATIONS.md), apartado 6): se abre solo al arrancar con un fichero de clave del servidor (no tiene TPM, R69) y, en cualquier otra máquina, con una clave de recuperación; las dos, guardadas en KeePassXC. Ansible no formatea ni cifra discos: comprueba que el directorio está montado y, si está configurado como cifrado, que lo está. Mientras no haya disco, el directorio vive en el disco interno y solo recibe lo del propio servidor.
 - **Todo va de cada máquina al almacén**, nunca al revés: el almacén no se conecta a ninguna máquina y estas no abren puertos. Expone solo las rutas de entrada y las interfaces web, en `127.0.0.1` y con `tailscale serve` (R25). Cada máquina conoce solo la dirección del almacén, un parámetro del inventario: mover el almacén o añadir una máquina no cambia el diseño.
 - **Los agentes de cada máquina, en contenedores Quadlet de `svc_runner`** (R62): la misma instalación en cualquier Linux con systemd y Podman, sin paquetes del sistema ni cambios en la imagen base (Fedora Atomic).
   - **`node_exporter`** (`<entorno>-obs-node`): las métricas de la máquina, solo en `127.0.0.1`, viendo el host como documenta su proyecto para un contenedor (red, procesos y `/` en solo lectura). Las métricas por contenedor (`prometheus-podman-exporter`) quedan fuera de la fase 3 y se deciden con las alertas.
@@ -342,7 +342,7 @@ Son supuestos razonables pero no comprobados. Si alguno falla, detente y propón
 | 3 | Que las imágenes oficiales de VictoriaMetrics, VictoriaLogs y `vmagent` incluyen `linux/arm64` y arrancan sin root con Podman 4.9; y cómo lee `vmagent` los exporters de `127.0.0.1` sin opciones de slirp4netns ni pasta. **Arquitecturas comprobadas** por el operador el 2026-11-24 (v1.157.0, v1.54.0 y v1.157.0: `linux/arm64` en las tres). **Sin root con Podman 4.9:** el job `obs-store` de `lifecycle`. **`vmagent`:** un contenedor sin root no llega al `127.0.0.1` de la máquina sin esas opciones; va con la red del host, excepción aprobada (R62)
 | 3 | Qué valores da `nvidia-smi` para la GPU del servidor. **Comprobado** el 2026-11-24: da temperatura, uso, consumo y reloj; la memoria sale `[N/A]` (es la del sistema, que mide `node_exporter`)
 | 3 | Que Fluent Bit en contenedor lee el journal del host (sistema y usuario de `svc_runner`) con su ACL, lo envía con los contenedores separados por `_SYSTEMD_USER_UNIT`, y que tras días sin conexión envía lo pendiente sin reintentar sin pausa. **Probado en CI** (job `obs-agent`, Ubuntu 24.04, Podman 4.9): un minuto sin almacén. En Fedora 44 con SELinux: en DEV, por el operador. Días sin conexión: en el portátil (3b) |
-| 3b | Que el servidor tiene TPM2 (`systemd-cryptenroll --tpm2-device=list`). Si no lo tiene, se propone otra forma de abrir el disco al arrancar |
+| 3b | Que el servidor tiene TPM2 (`systemd-cryptenroll --tpm2-device=list`). Si no lo tiene, se propone otra forma de abrir el disco al arrancar. **Comprobado el 2026-12-11: no tiene; se abre con un fichero de clave (R69)** |
 | 5 | Que una regla nftables por usuario captura el tráfico de salida de slirp4netns, y qué excepciones de DNS hacen falta (incluido el DNS de Tailscale, 100.100.100.100) |
 | 5 | Que las claves de endurecimiento de la sección 4.9 existen en Quadlet de Podman 4.9. Adelantado en la fase 0: todas existen salvo `Memory=` (ver `docs/COMPATIBILITY.md`) |
 
@@ -352,7 +352,7 @@ Son supuestos razonables pero no comprobados. Si alguno falla, detente y propón
 | --- | --- |
 | Escáner de vulnerabilidades en CI | Propuesta: Trivy. Aplazado hasta después de la fase 3 (R21) |
 | Propuestas automáticas de actualización de digests | Propuesta: Dependabot para las actions y Python; los digests de imágenes, más adelante. Siempre como PR, nunca aplicación automática. Aplazado hasta después de la fase 3 (R21) |
-| Cifrado de los datos propios del servidor principal | Para la observabilidad, decidido: disco USB con LUKS2, TPM y clave de recuperación (4.8, R62). Para el Postgres de LiteLLM (fase 4b), decidido: el disco interno, sin cifrar (R66). Para lo que venga después: se decide en cada fase |
+| Cifrado de los datos propios del servidor principal | Para la observabilidad, decidido: disco USB con LUKS2, fichero de clave y clave de recuperación (4.8, R62, R69). Para el Postgres de LiteLLM (fase 4b), decidido: el disco interno, sin cifrar (R66). Para lo que venga después: se decide en cada fase |
 
 ### 7.3 Disparador para un segundo usuario de servicio
 
@@ -397,6 +397,7 @@ Verificadas en noviembre de 2026. Para cualquier detalle técnico, manda la docu
 - [Fluent Bit, entrada systemd](https://docs.fluentbit.io/manual/data-pipeline/inputs/systemd) (cursor en `db`) y [VictoriaLogs con Fluent Bit](https://docs.victoriametrics.com/victorialogs/data-ingestion/fluentbit/).
 - [node_exporter en contenedor](https://github.com/prometheus/node_exporter#docker) (`--path.rootfs=/host`).
 - [systemd-cryptenroll](https://man7.org/linux/man-pages/man1/systemd-cryptenroll.1.html): TPM2 y claves de recuperación en LUKS2.
+- [crypttab](https://man7.org/linux/man-pages/man5/crypttab.5.html) y [systemd.mount](https://man7.org/linux/man-pages/man5/systemd.mount.5.html): abrir y montar el disco al arrancar (`nofail`, `x-systemd.before=`), R69.
 
 **Ansible**
 

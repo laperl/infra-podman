@@ -12,3 +12,6 @@ backup_notify: true
 # An IP, not a name: the copy container can reach only that address and has no DNS (R59).
 # Without it, no copy. The address below is an example.
 backup_remote_url: http://100.64.0.7:18000
+# The observability store (phase 3b, docs/OBSERVABILITY.md, section 10): its name in Tailscale.
+# Only here: the store's own machine sends to 127.0.0.1. The name below is an example.
+obs_agent_store: example-server.example-tailnet.ts.net
