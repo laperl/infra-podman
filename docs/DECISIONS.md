@@ -580,7 +580,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 
 ### R62. Observabilidad: VictoriaMetrics y VictoriaLogs en el servidor, enviado desde cada máquina
 
-- **Decisión:** métricas y logs de todas las máquinas se guardan en el servidor principal, en VictoriaMetrics y VictoriaLogs. Cada máquina los envía; el servidor no se conecta a ninguna. Retención: 1 año de métricas y 90 días de logs. Datos en un disco USB externo con LUKS2, que se abre con el TPM al arrancar y con una clave de recuperación en KeePassXC en cualquier otra máquina. Se instala desde cero y se apagan Prometheus, Grafana y sus exporters de Docker. Detalle: SPEC 4.8.
+- **Decisión:** métricas y logs de todas las máquinas se guardan en el servidor principal, en VictoriaMetrics y VictoriaLogs. Cada máquina los envía; el servidor no se conecta a ninguna. Retención: 1 año de métricas y 90 días de logs. Datos en un disco USB externo con LUKS2, que se abre con el TPM al arrancar (sin TPM, con un fichero de clave: R70) y con una clave de recuperación en KeePassXC en cualquier otra máquina. Se instala desde cero y se apagan Prometheus, Grafana y sus exporters de Docker. Detalle: SPEC 4.8.
 - **Motivo:** el operador pidió (2026-11-24):
   - Logs además de métricas.
   - Que el portátil, que no siempre está conectado, envíe sus datos de forma eficiente, sin reintentar todo el rato.
@@ -764,3 +764,18 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **Lo que no cubre:** los tags. No crearlos sigue siendo una regla de proceso para las IA; `deploy.sh` solo acepta los firmados por el operador.
 - **Aprobada por:** el operador, el 2026-12-05.
 - **SPEC:** 5.2, 5.4 y 9.
+
+## 2026-12-11
+
+### R70. El disco del almacén se abre con un fichero de clave, sin TPM (cambia R62)
+
+- **Decisión:** el disco USB del almacén (LUKS2, volumen `usbcdata`) tiene dos llaves. La de la máquina es un fichero aleatorio de 4 KiB en `/etc/cryptsetup-keys.d/`, solo de root, en el disco interno: `/etc/crypttab` lo usa al arrancar, sin pedir nada. La de recuperación la genera `systemd-cryptenroll --recovery-key` y abre el disco en cualquier otra máquina. Las dos se guardan en KeePassXC (el fichero, en base64). Sustituye en R62 «se abre con el TPM al arrancar».
+- **Motivo:** el servidor principal no tiene TPM2 (comprobado el 2026-12-11: no hay `/dev/tpm*` y `systemd-cryptenroll --tpm2-device=list` no encuentra ninguno). Además, su disco interno no está cifrado y Secure Boot está desactivado. Así, un TPM daría la misma protección que el fichero: el disco USB perdido, tirado o robado por separado no se lee. Ninguno de los dos protege si se llevan la máquina entera, que arranca y abre el disco sola, ni de quien tenga root con el disco montado (lo que R62 ya acepta).
+- **Arranque sin el disco:** `nofail` en `crypttab` y en `fstab`, con una espera corta al dispositivo. La máquina arranca igual y el almacén no. En `fstab`, además, `x-systemd.before=user@<uid de svc_runner>.service`: un montaje con `nofail` no va antes de `local-fs.target`, y sin esa orden el almacén podría arrancar antes que el disco y quedarse parado.
+- **Descartado:**
+  - **Clevis con Tang:** necesita otro servidor encendido siempre. Demasiado para una sola persona.
+  - **Abrirlo a mano en cada arranque:** el almacén no vuelve solo tras un corte de luz o una actualización.
+  - **Que el almacén espere al disco desde su unidad** (`RequiresMountsFor=`): sus unidades son del gestor de systemd de `svc_runner`, que no monta los discos del sistema, y no está comprobado que esa dependencia espere en vez de fallar. Cambiaría además las unidades de referencia de `tests/quadlet`. El orden en `fstab` sí está documentado y no toca la plataforma.
+- **Si algún día hay TPM:** `systemd-cryptenroll --tpm2-device=auto` añade una llave más; después se borra la ranura del fichero.
+- **Aprobada por:** el operador, el 2026-12-11.
+- **SPEC:** 4.8.

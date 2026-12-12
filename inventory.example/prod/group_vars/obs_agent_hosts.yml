@@ -5,5 +5,5 @@
 # The GPU is found on its own: auto reads it wherever nvidia-smi exists.
 # obs_agent_gpu: auto
 
-# On a machine that is not the store's (phase 3b): the name of the store in Tailscale.
-# obs_agent_store: <server>.<tailnet>.ts.net
+# The name of the store in Tailscale goes in the host_vars of each machine that is not the
+# store's (phase 3b, host_vars/example-laptop.yml), not here: the store's own sends to 127.0.0.1.
