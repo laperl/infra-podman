@@ -58,9 +58,9 @@ Fuentes de lo que dice este documento:
 
 ## 3. Red: cómo llega a los servidores de modelos
 
-vLLM y el reconocimiento de voz corren en Docker, fuera de la plataforma, y hoy solo escuchan en el `127.0.0.1` del servidor. Un contenedor sin root tiene su propio `127.0.0.1`: llegar al del servidor exige opciones de slirp4netns o pasta, prohibidas (SPEC 4.4).
+vLLM y el reconocimiento de voz corren en Docker, fuera de la plataforma. Antes de la fase 4 solo escuchaban en el `127.0.0.1` del servidor. Un contenedor sin root tiene su propio `127.0.0.1`: llegar al del servidor exige opciones de slirp4netns o pasta, prohibidas (SPEC 4.4).
 
-**Lo que se hace:** cada servidor de modelos publica también en la dirección del puente de Docker, `172.17.0.1`. LiteLLM sale hacia ella por su red de salida (`egress`), como hacia cualquier otro destino. Lo cambias tú, una vez, en tus `docker run`, **añadiendo** una publicación sin quitar la que ya tienen:
+**Lo que se hace:** cada servidor de modelos publica también en la dirección del puente de Docker, `172.17.0.1`. LiteLLM sale hacia ella por su red de salida (`egress`), como hacia cualquier otro destino. Lo cambias tú, una vez, donde arranques cada uno (su `docker run`, su unidad de systemd o su compose), **añadiendo** una publicación sin quitar la que ya tienen. Docker solo la aplica al crear el contenedor: después, reinicia su servicio.
 
 ```text
 -p 127.0.0.1:8001:8000 -p 172.17.0.1:8001:8000      # vLLM
@@ -69,7 +69,7 @@ vLLM y el reconocimiento de voz corren en Docker, fuera de la plataforma, y hoy 
 
 - **`172.17.0.1` es el valor por defecto de Docker, no una garantía:** Docker evita los rangos que ya usa tu red, y se cambia en `daemon.json`. Por eso es un parámetro de cada servidor de modelos (`host`).
 - **Cada `apply` comprueba desde el servidor que cada servidor de modelos responde.** Cualquier respuesta HTTP vale, también un 401: prueba que la dirección es buena. Si no responde, **avisa y sigue**, y `check` lo marca: vLLM tarda minutos en cargar un modelo, y LiteLLM funciona mientras tanto (la instancia externa, los demás modelos). El aviso dice qué mirar: `ip -4 addr show docker0` y si el contenedor está en marcha.
-- **Quién más llega a `172.17.0.1`:** el propio servidor y sus contenedores de Docker. De la plataforma, solo los contenedores con `egress`. Desde tu red local no se anuncia, pero sin cortafuegos (R20) alguien que se lo proponga podría llegar. **Por eso los servidores de modelos tienen que pedir clave** ([`ROADMAP.md`](../ROADMAP.md)). LiteLLM la envía siempre.
+- **Quién más llega a `172.17.0.1`:** el propio servidor y sus contenedores de Docker. De la plataforma, solo los contenedores con `egress`. Desde tu red local no se anuncia, pero sin cortafuegos (R20) alguien que se lo proponga podría llegar. **Por eso los servidores de modelos tienen que pedir clave** ([`ROADMAP.md`](../ROADMAP.md)). LiteLLM la envía siempre. vLLM la acepta con `--api-key` o con su variable `VLLM_API_KEY`; la entrada de KeePassXC tiene que tener el mismo valor que él usa.
 - **En el servidor principal, la lista de `egress` no limita** mientras tenga netavark 1.4 (Ubuntu 24.04, [`NETWORK.md`](../NETWORK.md)): la instancia local puede salir a internet aunque no tenga a quién llamar. Limitará con Ubuntu 26.04. Hasta entonces la garantía es que no tiene claves de terceros, y el modo sin conexión (apartado 4).
 - **Descartado: la red del host** como `vmagent` (R62). LiteLLM recibe contenido no fiable de los agentes y tiene historial de fallos de SSRF (que el servidor pida una URL elegida por el cliente). Con la red del host vería todo lo que escucha en `127.0.0.1`, como VictoriaMetrics y su API de borrado.
 
@@ -230,13 +230,13 @@ La instalación de antes (una unidad Quadlet de tu usuario, con la red del host,
 | # | Dónde | Qué | Qué corta |
 | --- | --- | --- | --- |
 | 1 | Servidor, tu usuario | **Copia de lo viejo**, que es la vuelta atrás: su `.container`, su `config.yaml` y su fichero de secretos, en una carpeta tuya con permisos `0700` | Nada |
-| 2 | Servidor | Cada servidor de modelos publica también en el puente de Docker (apartado 3), **todavía sin clave**: la instalación vieja lo llama sin ella. La dirección, con `ip -4 addr show docker0` | Ese servidor mientras se recrea su contenedor (vLLM tarda minutos en cargar el modelo) |
+| 2 | Servidor | Cada servidor de modelos publica también en el puente de Docker (apartado 3), sin cambiar su clave: si hoy no la pide, todavía no, porque la instalación vieja lo llama sin ella. La dirección, con `ip -4 addr show docker0` | Ese servidor mientras se recrea su contenedor (vLLM tarda minutos en cargar el modelo) |
 | 3 | Portátil, repo de datos | El servidor en el grupo `litellm_hosts` de `hosts.yml`; `litellm_hosts.yml` con tus servidores de modelos y tus dos instancias (apartado 5: los modelos de tu `config.yaml` viejo, sin `api_base` ni `api_key`), y sus líneas de `infra_secrets`. Ejemplo: `inventory.example/prod/` | Nada |
-| 4 | Portátil | Las entradas en KeePassXC ([`SECRETS_INVENTORY.md`](../SECRETS_INVENTORY.md)): claves maestras **nuevas** (apartado 4) y la de cada servidor de modelos, que pedirá en el paso 8. Después, `./deploy.sh secrets --limit servidor` | Nada |
+| 4 | Portátil | Las entradas en KeePassXC ([`SECRETS_INVENTORY.md`](../SECRETS_INVENTORY.md)): claves maestras **nuevas** (apartado 4) y la de cada servidor de modelos: **la que ya usa**, si pide una (si no, una nueva, que pedirá en el paso 8). Después, `./deploy.sh secrets --limit servidor` | Nada |
 | 5 | Portátil | `./deploy.sh plan litellm --limit servidor`; si dice lo que esperas, `apply`. Arranca la nueva junto a la vieja y comprueba lo de 11.1. Después, `./deploy.sh plan check --limit servidor` | Nada |
 | 6 | Cada cliente | Pruébalo (11.2) y cambia cada cliente a la URL y la clave de la instancia que le toca (apartado 2), de uno en uno | Ese cliente, al cambiarlo |
-| 7 | Servidor, tu usuario | Para la vieja: `systemctl --user stop litellm.service`, mueve su `.container` de `~/.config/containers/systemd/` a la copia del paso 1 y `systemctl --user daemon-reload` | Lo que siguiera en el 4000 |
-| 8 | Servidor | Cada servidor de modelos pide su clave: `--api-key` con la entrada del paso 4 (apartado 3). Después, `./deploy.sh apply litellm --limit servidor`, que avisa si alguno no responde | Ese servidor mientras se recrea |
+| 7 | Servidor, tu usuario | Para la vieja: `systemctl --user stop litellm.service`, quita su `.container` de `~/.config/containers/systemd/` (si es un enlace, por ejemplo de stow, quita solo el enlace) y `systemctl --user daemon-reload` | Lo que siguiera en el 4000 |
+| 8 | Servidor | Cada servidor de modelos que aún no la pida, pide su clave: la entrada del paso 4 (apartado 3); los que ya la pedían, nada. Uno que no admita clave queda anotado en el [`ROADMAP.md`](../ROADMAP.md). Después, `./deploy.sh apply litellm --limit servidor`, que avisa si alguno no responde | Ese servidor mientras se recrea |
 | 9 | Servidor, tu usuario | Tras unos días sin volver atrás: **borra** su fichero de secretos (`~/.config/secrets/litellm.secrets.env`), la carpeta de su configuración y la copia del paso 1, que también tiene sus secretos sin cifrar. Borrarlos no tiene vuelta atrás: es el final del camino de vuelta | Nada |
 
 **Vuelta atrás:**
