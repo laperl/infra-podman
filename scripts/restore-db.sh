@@ -39,7 +39,7 @@ Va en el portátil, con tu usuario: pide la contraseña de sudo.
 
 Ejemplos:
   scripts/restore-db.sh pg-laptop ff_laptop                  # comprobar la copia local
-  scripts/restore-db.sh --server gx10 pg-laptop ff_laptop    # comprobar la del servidor
+  scripts/restore-db.sh --server servidor pg-laptop ff_laptop    # comprobar la del servidor
   scripts/restore-db.sh --swap pg-laptop ff_laptop           # restaurar de verdad
 
 Salida: 0 bien (IGUALES, o cambiada con --swap); 1 error; 2 uso incorrecto;
