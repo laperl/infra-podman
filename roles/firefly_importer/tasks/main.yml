@@ -57,7 +57,8 @@
       Europe/Madrid; session_lifetime minutes above 0; ignore_duplicate_errors true or false;
       connection_timeout seconds; log_level debug, info, notice, warning, error, critical, alert
       or emergency; memory like 512m; cpus a number; pids_limit above 0; no backup: it has nothing
-      to copy; no start_mode: yet (R72: systemd takes its stop for a failure); launcher_name without [ ] or =; launcher_command a list of words with only letters,
+      to copy;
+      no start_mode: yet (R72: systemd takes its stop for a failure); launcher_name without [ ] or =; launcher_command a list of words with only letters,
       digits and ._/:=@+,- (no spaces, quotes or %), without the address.
     quiet: true
 
