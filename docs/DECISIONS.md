@@ -791,3 +791,20 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - **Un paso nuevo en `lint.yml`:** el paso de tests unitarios ya lo recoge.
 - **Aprobada por:** el operador, el 2026-12-25.
 - **SPEC:** 8.
+
+### R72. Cada contenedor dice quién lo arranca: `start_mode`
+
+- **Decisión:** todo contenedor de la plataforma tiene un modo de arranque, y solo uno:
+  - **`always`** (por defecto): lo arrancan la máquina al encender y cada `apply`. Parado es una avería.
+  - **`manual`**: lo arranca el operador cuando lo necesita. Un `apply` nunca lo arranca ni lo para: parado, instala su unidad y baja su imagen; en marcha, lo reinicia si cambia y lo deja en marcha.
+  - **`scheduled`**: lo arranca un temporizador y termina solo (las copias). Lo fija el rol; el operador no puede ponerlo en una instancia.
+- **Dónde se escribe:** en la instancia, `start_mode: manual` (`<app>_instances`). Dentro del código, `quadlet_deploy_start_mode`, que sustituye a `quadlet_deploy_start`.
+- **Motivo:** lo pide el operador: un `apply` arrancó una LiteLLM de DEV que tenía parada, y pgAdmin solo lo quiere cuando lo usa. Parar algo a mano no deja constancia, y `check` no podía distinguirlo de una caída.
+- **Cómo, sin piezas nuevas:** son los casos de systemd: unidad con `[Install]`, sin él, o lanzada por un `.timer`. Con Quadlet no vale `systemctl enable` (ni `enabled:` de Ansible): sus unidades son generadas, y el generador aplica la sección `[Install]` del fichero ([manual de Podman 4.9](https://docs.podman.io/en/v4.9.0/markdown/podman-systemd.unit.5.html), «Enabling unit files»). `state: restarted` de `ansible.builtin.systemd_service` arranca también lo que está parado, así que el rol pregunta antes con `systemctl is-active`.
+- **Descartado:**
+  - **Un sí/no (`autostart: false`):** no dice si lo lanza un temporizador, lo arranca el operador o está caído.
+  - **Que el `apply` respete cualquier cosa parada:** un servicio caído en producción se quedaría caído sin avisar.
+  - **Arrancar con la primera conexión (`on-demand`):** sin probar con Quadlet 4.9. Sería un valor más de `start_mode`; queda en el ROADMAP, solo para pgAdmin.
+- **Por partes:** primero LiteLLM, pgAdmin y el Data Importer. Postgres y Firefly lo **rechazan** hasta tratar las copias diarias y las tareas programadas, que hoy los necesitan en marcha; después, las piezas propias de la plataforma.
+- **Aprobada por:** el operador, el 2026-12-25.
+- **SPEC:** 4.2.

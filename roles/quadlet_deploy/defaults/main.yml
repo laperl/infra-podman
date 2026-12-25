@@ -24,14 +24,20 @@ quadlet_deploy_limited: >-
 # TimeoutStartSec while downloading.
 quadlet_deploy_images: []
 
-# Containers to wait for until their healthcheck passes (container names).
+# Containers to wait for until their healthcheck passes (container names). With manual, only
+# the ones that are running.
 quadlet_deploy_wait_healthy: []
 quadlet_deploy_health_retries: 30
 quadlet_deploy_health_delay: 5
 
-# false for one-shot containers started by a timer (the backup): install and validate
-# only; never start them, nor restart them when their unit changes.
-quadlet_deploy_start: true
+# Who starts the containers of this call (R72, docs/services/README.md, section 7):
+#   always     the machine at boot and every apply. Down means broken
+#   manual     the operator, with systemctl --user start. An apply never starts nor stops them:
+#              one that is running is restarted when its unit changes, and stays running
+#   scheduled  a timer (the backup). An apply never starts them, nor restarts them when their
+#              unit changes: that would run the job
+# Its template writes [Install] only with always: Quadlet has no other way to enable a unit.
+quadlet_deploy_start_mode: always
 
 # Networks (by name) that this role installed before and no longer wants: their unit and
 # the network are removed once the containers run without them. A network holds no data.

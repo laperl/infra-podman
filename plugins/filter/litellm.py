@@ -25,6 +25,7 @@ from collections.abc import Mapping, Sequence
 INSTANCE_KEYS = {
     "name", "image", "networking", "models", "keys", "guardrails", "log_level", "request_timeout",
     "graceful_shutdown", "workers", "memory", "cpus", "pids_limit", "metrics",
+    "start_mode",
     "litellm_settings_extra", "router_settings_extra", "general_settings_extra",
 }
 SERVER_KEYS = {"name", "host", "port", "secret", "path"}

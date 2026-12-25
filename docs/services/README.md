@@ -110,7 +110,35 @@ Lo que una instancia no dice lo toma del valor por defecto del rol (`roles/<app>
 
 **`test`** es una instancia más, con datos falsos. Si quieres que ni siquiera comparta Postgres, ponle `connects_to: [pg-test]`, con su propia instancia de Postgres.
 
-## 7. Quitar una instancia
+## 7. Modo de arranque y quitar una instancia
+
+**Quién arranca cada instancia** lo dice su `start_mode` (R72). Sin escribirlo, `always`:
+
+| | `always` | `manual` |
+| --- | --- | --- |
+| Al encender la máquina | Arranca | No arranca |
+| `apply`, y está parada | La arranca | Instala su unidad y baja su imagen, sin arrancarla |
+| `apply`, y está en marcha | La reinicia si algo cambió | Igual, y la deja en marcha. **Nunca la para** |
+| `plan check`, y está parada | Es un problema | `PARADO A PROPÓSITO`, no es un problema. Si se cayó, sí lo es |
+
+```yaml
+pgadmin_instances:
+  - name: casa
+    start_mode: manual
+```
+
+```bash
+svc systemctl --user start prod-pgadmin-casa.service   # cuando la necesites
+svc systemctl --user stop prod-pgadmin-casa.service    # al terminar
+```
+
+- **Ponerla en `manual` no la para:** el siguiente `apply` la reinicia una vez, porque cambia su unidad. Párala tú después.
+- **Su lanzador del menú solo abre el navegador:** si está parada, da error de conexión.
+- **Hoy lo admiten** LiteLLM, pgAdmin y el Data Importer. Firefly y Postgres lo rechazan en el `plan`.
+- **`scheduled`** es el tercer modo, de los contenedores que lanza un temporizador (las copias). Lo fija el rol: en una instancia se rechaza.
+
+**Quitar una instancia:**
+
 
 - **Borrarla del inventario no la para ni la borra:** el `apply` solo avisa de que sigue en marcha (`left running as they are`), como Postgres.
 - **Retirarla**, mientras sigue declarada: `./deploy.sh apply <app> --retire <instancia>`. Se van el contenedor, sus tareas y su lanzador. Se quedan su base, su volumen y sus secretos, y las demás instancias no se tocan.

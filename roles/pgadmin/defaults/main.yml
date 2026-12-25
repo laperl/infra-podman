@@ -23,6 +23,7 @@
 #             listens on 8080 inside. The first one is the address the launcher opens
 #   image:    the variable of playbooks/group_vars/all/images.yml with its image (default
 #             pgadmin_image)
+#   start_mode: always, or manual to start it yourself when you need it (default always, R72)
 #   log_level, memory, cpus, pids_limit: as the defaults below
 #   backup:   what the daily backup of the machine copies of this instance: a list of
 #             names, of [data] (its volume). Default [], nothing
@@ -68,6 +69,8 @@ pgadmin_connects_to: "{{ pgadmin_networking.connects_to | default([]) }}"
 pgadmin_pg_targets: "{{ pgadmin_connects_to | map('string') | select('match', '^pg-') | list }}"
 pgadmin_image_var: "{{ pgadmin_item.image | default('pgadmin_image') }}"
 pgadmin_container_image: "{{ lookup('ansible.builtin.vars', pgadmin_image_var) }}"
+# Who starts it (R72, docs/services/README.md, section 7).
+pgadmin_start_mode: "{{ pgadmin_item.start_mode | default('always') }}"
 # CONSOLE_LOG_LEVEL of config.py, as Python's logging levels: 10 debug, 20 info,
 # 30 warning, 40 error, 50 critical. The logs go to the journal of the service user.
 pgadmin_log_level: "{{ pgadmin_item.log_level | default(30) }}"

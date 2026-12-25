@@ -8,6 +8,7 @@
   ansible.builtin.assert:
     that:
       - firefly_importer_state in ['present', 'absent']
+      - firefly_importer_start_mode in ['always', 'manual']
       - firefly_importer_instance is match('^[a-z0-9]{1,14}$')
       - firefly_importer_image_var is match('^firefly_importer[a-z0-9_]*_image$')
       - lookup('ansible.builtin.vars', firefly_importer_image_var, default='') is match('^[^ ]+@sha256:[0-9a-f]{64}$')
@@ -55,8 +56,9 @@
       Firefly, only with one Firefly in connects_to; locale like es_ES; timezone like
       Europe/Madrid; session_lifetime minutes above 0; ignore_duplicate_errors true or false;
       connection_timeout seconds; log_level debug, info, notice, warning, error, critical, alert
-      or emergency; memory like 512m; cpus a number; pids_limit above 0; no backup: it has nothing
-      to copy; launcher_name without [ ] or =; launcher_command a list of words with only letters,
+      or emergency; memory like 512m; cpus a number; pids_limit above 0;
+      start_mode always or manual (scheduled is for the jobs of a timer, not for an instance);
+      no backup: it has nothing to copy; launcher_name without [ ] or =; launcher_command a list of words with only letters,
       digits and ._/:=@+,- (no spaces, quotes or %), without the address.
     quiet: true
 
@@ -89,6 +91,7 @@
       - "{{ firefly_importer_name }}"
     quadlet_deploy_health_retries: 36
     quadlet_deploy_state: "{{ firefly_importer_state }}"
+    quadlet_deploy_start_mode: "{{ firefly_importer_start_mode }}"
     # Its pairs (docs/NETWORK.md): one the inventory no longer has goes, once nobody uses it.
     quadlet_deploy_pair_owner: "{{ firefly_importer_id }}"
     quadlet_deploy_pair_networks: "{{ firefly_importer_pair_networks }}"

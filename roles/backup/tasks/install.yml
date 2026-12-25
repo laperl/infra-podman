@@ -97,7 +97,7 @@
     quadlet_deploy_absent_networks: "{{ [] if backup_copy_egress | bool else [backup_copy_network] }}"
     quadlet_deploy_images:
       - "{{ restic_image }}"
-    quadlet_deploy_start: false
+    quadlet_deploy_start_mode: scheduled
     quadlet_deploy_state: present
 
 - name: Install, enable and start the daily timer

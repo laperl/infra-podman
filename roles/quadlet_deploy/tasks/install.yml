@@ -123,6 +123,30 @@
   loop_control:
     loop_var: quadlet_deploy_network
 
+# Before anything changes: which ones the operator has running (R72). systemctl is-active
+# exits with non-zero for a unit that is stopped or does not exist yet, and says its state.
+- name: See which containers started by hand are running
+  ansible.builtin.command:
+    argv: [systemctl, --user, is-active, "{{ item | regex_replace('\\.container$', '.service') }}"]
+  loop: "{{ quadlet_deploy_containers if quadlet_deploy_start_mode == 'manual' else [] }}"
+  environment: "{{ quadlet_deploy_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  register: quadlet_deploy_is_active
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# The containers this apply keeps running, and the only ones it starts, restarts and waits
+# for. The calling role reads it to know whether it can ask its container anything.
+- name: Choose the containers that must be running at the end
+  ansible.builtin.set_fact:
+    quadlet_deploy_running: >-
+      {{ (quadlet_deploy_containers if quadlet_deploy_start_mode == 'always'
+          else quadlet_deploy_is_active.results | default([])
+               | selectattr('stdout', 'in', ['active', 'activating', 'reloading']) | map(attribute='item') | list)
+         | map('regex_replace', '\.container$', '') | list }}
+
 # The images before the units: a pull can fail (no space left, no network), and then nothing
 # has changed. With the units written first, the next apply would find them equal, restart
 # nothing and end well with the old image still running.
@@ -164,7 +188,7 @@
     - Reload the service user's systemd (quadlet_deploy)
     - Restart the changed containers (quadlet_deploy)
 
-# Only containers are restarted, and only those that run all the time (quadlet_deploy_start).
+# Only containers are restarted, and only those that must be running (quadlet_deploy_start_mode).
 # Podman does not change an existing network or volume when its file changes (the
 # generated service uses --ignore). A network holds no data, so it is created again
 # (recreate_network.yml); a volume holds data, and changing it needs a person.
@@ -172,8 +196,8 @@
   ansible.builtin.set_fact:
     quadlet_deploy_changed_services: >-
       {{ quadlet_deploy_installed.results | selectattr('changed') | map(attribute='item.name')
-         | select('match', '.*\.container$') | map('regex_replace', '\.container$', '.service') | list
-         if quadlet_deploy_start else [] }}
+         | select('match', '.*\.container$') | map('regex_replace', '\.container$', '')
+         | select('in', quadlet_deploy_running) | map('regex_replace', '$', '.service') | list }}
     quadlet_deploy_changed_volumes: >-
       {{ quadlet_deploy_installed.results | selectattr('changed') | map(attribute='item.name')
          | select('match', '.*\.volume$') | list }}
@@ -206,8 +230,8 @@
 - name: Run the reload and the restarts now
   ansible.builtin.meta: flush_handlers
 
-# A container started by a timer (quadlet_deploy_start false) would create its network
-# only on its first run: created now, the network is there to be seen and checked.
+# A container started by a timer or by hand (quadlet_deploy_start_mode) would create its
+# network only on its first run: created now, the network is there to be seen and checked.
 - name: Make sure every network exists
   ansible.builtin.systemd_service:
     name: "{{ item | regex_replace('\\.network$', '-network.service') }}"
@@ -219,16 +243,16 @@
   become_user: "{{ service_user }}"
   when: not ansible_check_mode
 
-- name: Make sure every container is running
+- name: Make sure every container that must be running is running
   ansible.builtin.systemd_service:
-    name: "{{ item | regex_replace('\\.container$', '.service') }}"
+    name: "{{ item }}.service"
     state: started
     scope: user
-  loop: "{{ quadlet_deploy_containers if quadlet_deploy_start else [] }}"
+  loop: "{{ quadlet_deploy_running }}"
   environment: "{{ quadlet_deploy_env }}"
   become: true
   become_user: "{{ service_user }}"
-  when: not ansible_check_mode or (item | regex_replace('\.container$', '.service')) not in quadlet_deploy_changed_services
+  when: not ansible_check_mode or (item ~ '.service') not in quadlet_deploy_changed_services
 
 - name: Remove the networks the role no longer wants
   ansible.builtin.include_tasks: absent_network.yml
@@ -248,7 +272,7 @@
     - name: Wait until the healthcheck passes
       ansible.builtin.command:
         cmd: podman healthcheck run {{ item }}
-      loop: "{{ quadlet_deploy_wait_healthy }}"
+      loop: "{{ quadlet_deploy_wait_healthy | select('in', quadlet_deploy_running) | list }}"
       environment: "{{ quadlet_deploy_env }}"
       become: true
       become_user: "{{ service_user }}"

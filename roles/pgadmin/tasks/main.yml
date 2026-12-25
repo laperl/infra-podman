@@ -7,6 +7,7 @@
   ansible.builtin.assert:
     that:
       - pgadmin_state in ['present', 'absent']
+      - pgadmin_start_mode in ['always', 'manual']
       - pgadmin_instance is match('^[a-z0-9]{1,14}$')
       - pgadmin_email is match('^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$')
       - pgadmin_image_var is match('^pgadmin[a-z0-9_]*_image$')
@@ -38,7 +39,9 @@
       machine it administers, at least one, like [pg-main]
       {{ ('(' ~ pgadmin_connects_to | connects_to_problems(pgadmin_id, infra_apps, hostvars[inventory_hostname]) | join('; ') ~ ')')
          if pgadmin_connects_to | connects_to_problems(pgadmin_id, infra_apps, hostvars[inventory_hostname]) else '' }};
-      no pg_hba: it enters as the superuser (R37); backup a list of names, of [data]; log_level
+      no pg_hba: it enters as the superuser (R37);
+      start_mode always or manual (scheduled is for the jobs of a timer, not for an instance);
+      backup a list of names, of [data]; log_level
       10, 20, 30, 40 or 50; memory like 512m; cpus a number; pids_limit above 0; launcher_name
       without [ ] or =; launcher_command a list of words with only letters, digits and
       ._/:=@+,- (no spaces, quotes or %), without the address.
@@ -81,6 +84,7 @@
       - "{{ pgadmin_name }}"
     quadlet_deploy_health_retries: 36
     quadlet_deploy_state: "{{ pgadmin_state }}"
+    quadlet_deploy_start_mode: "{{ pgadmin_start_mode }}"
     # Its pairs (docs/NETWORK.md): one the inventory no longer has goes, once nobody uses it.
     quadlet_deploy_pair_owner: "{{ pgadmin_id }}"
     quadlet_deploy_pair_networks: "{{ pgadmin_pair_networks }}"

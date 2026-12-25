@@ -56,12 +56,14 @@
       - postgres_users | selectattr('consumer', 'defined') | list | length == 0
       - postgres_item | default({}) is not mapping or 'networking' not in postgres_item | default({})
       - postgres_item | default({}) is not mapping or 'pg_hba' not in postgres_item | default({})
+      - postgres_item | default({}) is not mapping or 'start_mode' not in postgres_item | default({})
     fail_msg: >-
       pg-{{ postgres_instance }} on {{ inventory_hostname }}: consumer: is no longer read, and a PostgreSQL
       instance has no networking: or pg_hba: (it publishes nothing and does not start connections, SPEC 4.4).
       Who enters is written by the application, in its own instance: networking.connects_to:
       [pg-{{ postgres_instance }}] and pg_hba: [{instance: pg-{{ postgres_instance }}, database: <its database>}]
-      (docs/NETWORK.md, section 4). Nothing has been changed.
+      (docs/NETWORK.md, section 4). Nor start_mode: yet (R72: the daily backup needs it running).
+      Nothing has been changed.
     quiet: true
   vars:
     postgres_users: >-

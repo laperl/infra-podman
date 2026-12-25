@@ -23,6 +23,7 @@
       - firefly_start_timeout | int > 0
       - firefly_cron_time is match('^([01][0-9]|2[0-3]):[0-5][0-9]$')
       - firefly_item.pg_instance is not defined
+      - firefly_item.start_mode is not defined
       - firefly_connects_to | connects_to_problems(firefly_id, infra_apps, hostvars[inventory_hostname]) | length == 0
       - firefly_pg_targets | length == 1
       - firefly_pg_instance is match('^[a-z0-9]+$')
@@ -39,7 +40,8 @@
       - firefly_launcher_command | map('string') | select('match', '^[A-Za-z0-9._/:=@+,-]+$') | list | length == firefly_launcher_command | length
     fail_msg: >-
       Instance {{ firefly_item.name | default('?') }} of firefly_instances (roles/firefly/defaults/main.yml):
-      name ^[a-z0-9]{1,14}$; image the name of a variable of images.yml (firefly_..._image)
+      name ^[a-z0-9]{1,14}$; no start_mode: yet (R72: its database and its daily tasks come first);
+      image the name of a variable of images.yml (firefly_..._image)
       pinned by digest (D6); networking.inbound.publish a list like ["127.0.0.1:18100:8080"], each one
       <address>:<host port>:<container port> (port: is no longer read, and inbound: goes
       inside networking: now; networking takes inbound, with only publish, connects_to, and egress: true,

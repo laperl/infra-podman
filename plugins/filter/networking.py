@@ -255,10 +255,19 @@ def port_clashes(apps, variables) -> list[str]:
             for port, who in sorted(users.items()) if len(who) > 1]
 
 
+def manual_instance_ids(apps, variables) -> list[str]:
+    """The instances of a machine with start_mode: manual (R72), as <short>-<name>: the
+    operator starts them, so one that is stopped is not a problem."""
+    return sorted(f"{short}-{instance['name']}" for role, short in apps.items()
+                  for instance in (variables.get(f"{role}_instances") or [])
+                  if "name" in instance and instance.get("start_mode") == "manual")
+
+
 class FilterModule:
     def filters(self):
         return {
             "egress_problems": egress_problems, "instance_ids": instance_ids,
+                "manual_instance_ids": manual_instance_ids,
                 "clients_of": clients_of, "connects_to_problems": connects_to_problems,
                 "is_postgres": is_postgres, "pairs_of": pairs_of, "pair_network": pair_network,
                 "pair_units": pair_units, "databases_of": databases_of,

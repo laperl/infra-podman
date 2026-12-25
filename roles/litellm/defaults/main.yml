@@ -48,6 +48,7 @@ litellm_model_servers: []
 #             the role fixes for security (section 5.3)
 #   image:    the variable of playbooks/group_vars/all/images.yml with its image (default
 #             litellm_image)
+#   start_mode: always, or manual to start it yourself when you need it (default always, R72)
 # Set these per instance, never as litellm_* variables in the inventory: those would win
 # over every instance.
 litellm_instances: []
@@ -123,6 +124,8 @@ litellm_request_timeout: "{{ litellm_item.request_timeout | default(600) }}"
 # GRACEFUL_SHUTDOWN_TIMEOUT; Podman waits a little longer before it kills it.
 litellm_graceful_shutdown: "{{ litellm_item.graceful_shutdown | default(60) }}"
 litellm_metrics: "{{ litellm_item.metrics | default(true) }}"
+# Who starts it (R72, docs/services/README.md, section 7).
+litellm_start_mode: "{{ litellm_item.start_mode | default('always') }}"
 # Uvicorn workers (--num_workers). One per container: scale with instances, not workers.
 litellm_workers: "{{ litellm_item.workers | default(1) }}"
 # Resource limits (R46), as the installation it replaces. Podman 4.9 has no Memory= key:
