@@ -9,7 +9,7 @@ Description=Observability store, metrics, VictoriaMetrics (dev)
 
 [Container]
 ContainerName=dev-obs-metrics
-Image=docker.io/victoriametrics/victoria-metrics@sha256:322a7a92fdcc269280e9c38af94c83bc76827a31b792acbc60e44394e7f29c20
+Image=docker.io/victoriametrics/victoria-metrics@sha256:<digest>
 Label=infra.env=dev
 Label=infra.app=obs
 Label=infra.component=metrics

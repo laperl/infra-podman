@@ -4,7 +4,7 @@ Description=PostgreSQL main (dev)
 
 [Container]
 ContainerName=dev-pg-main
-Image=docker.io/pgvector/pgvector@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47
+Image=docker.io/pgvector/pgvector@sha256:<digest>
 Label=infra.env=dev
 Label=infra.app=pg-main
 Label=infra.component=db

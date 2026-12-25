@@ -12,7 +12,7 @@ Description=Backup server, restic rest-server (dev)
 
 [Container]
 ContainerName=dev-backup-server
-Image=docker.io/restic/rest-server@sha256:d2aff06f47eb38637dff580c3e6bce4af98f386c396a25d32eb6727ec96214a5
+Image=docker.io/restic/rest-server@sha256:<digest>
 Label=infra.env=dev
 Label=infra.app=backup
 Label=infra.component=backup-server
