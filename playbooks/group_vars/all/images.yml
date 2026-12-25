@@ -25,16 +25,14 @@ restic_image: "docker.io/restic/restic@sha256:136600b6ff6843d61d355f7f71f460a166
 # linux/arm64, checked by the operator on 2026-11-03 (ROADMAP). Alpine based, with htpasswd.
 rest_server_image: "docker.io/restic/rest-server@sha256:d2aff06f47eb38637dff580c3e6bce4af98f386c396a25d32eb6727ec96214a5"  # track: 0.14.0
 
-# Firefly III (phase 2, docs/services/firefly.md). Digest of the index computed by the
-# operator on 2026-11-08 with skopeo inspect --raw | sha256sum. linux/amd64 and
-# linux/arm64, checked by the operator the same day (plus two attestation manifests).
-firefly_image: "docker.io/fireflyiii/core@sha256:d51ab6a3a7b91a5c892441578e0da7f2935f84f36bd1151fc3833acc6e060871"  # track: version-6.7.9
+# Firefly III (phase 2, docs/services/firefly.md). Digest of the index and platforms
+# (linux/amd64 and linux/arm64) from the image-updates run of 2026-12-25.
+firefly_image: "docker.io/fireflyiii/core@sha256:7dcdf25e2cbed5370c4e42ddd641835f04e30fd11818befc88a3831b08214613"  # track: version-6.7.23
 
-# pgAdmin 4 (phase 2, R37, docs/services/pgadmin.md). Digest of the index computed by the
-# operator on 2026-11-18 with skopeo inspect --raw | sha256sum. linux/amd64 and linux/arm64,
-# checked by the operator the same day (plus two attestation manifests). 9.19 fixes 15
-# vulnerabilities of server mode (CVE-2026-116238 to CVE-2026-116252).
-pgadmin_image: "docker.io/dpage/pgadmin4@sha256:3591b3d02910dcd817dec6fcaa681c278ba6966945283dd0ea0042731c330c83"  # track: 9.19
+# pgAdmin 4 (phase 2, R37, docs/services/pgadmin.md). Digest of the index and
+# platforms (linux/amd64 and linux/arm64) from the image-updates run of 2026-12-25. 9.20 fixes
+# 14 vulnerabilities (CVE-2026-145782 to CVE-2026-145795).
+pgadmin_image: "docker.io/dpage/pgadmin4@sha256:be5b963a2c81bef2aef121e88d0258842b9594f096d83eb95ab6b11f071e1077"  # track: 9.20
 
 # Firefly III Data Importer (phase 2, docs/services/firefly_importer.md). Digest of the index
 # computed by the operator on 2026-11-18 with skopeo inspect --raw | sha256sum. linux/amd64 and
@@ -59,7 +57,7 @@ fluentbit_image: "cr.fluentbit.io/fluent/fluent-bit@sha256:8db4e4fc1009fd6dabac7
 
 # LiteLLM (phase 4, R66, docs/services/litellm.md). The LTS line 1.108: image-updates looks
 # only inside it, and a newer line is only a notice (docs/IMAGE_UPDATES.md, section 1).
-# Digest of the index computed by the operator on 2026-11-30 with skopeo inspect --raw |
-# sha256sum, with linux/amd64 and linux/arm64. In 2026 tags of this repository were published
+# Digest of the index and platforms (linux/amd64 and linux/arm64) from the image-updates run
+# of 2026-12-25. 1.108.33 and newer fix the five advisories of 2026-12-18. In 2026 tags of this repository were published
 # with malware (section 4 of its page): only by digest.
-litellm_image: "ghcr.io/berriai/litellm@sha256:3feea1510aece7a1a867268a802559a800d3eaad56bd658fd4f917c15cac70e1"  # track: v1.108.21 line: v1.108
+litellm_image: "ghcr.io/berriai/litellm@sha256:131a01b2ca3ae85d279c5d99b5e97de4aceaee3167d15de8fd344baef80d3556"  # track: v1.108.35 line: v1.108

@@ -17,7 +17,7 @@ Fuentes de lo que dice este documento:
 | Dato | Valor |
 | --- | --- |
 | Nombres | De código `litellm`; corto `litellm`. Instancias: `servidor` (local) y `servidorext` (externa), apartado 2 |
-| Imagen | `ghcr.io/berriai/litellm`, la oficial, en GHCR; sin suscripción. **Línea LTS 1.108** (soporte largo): `# track: v1.108.21 line: v1.108`: avisa de cada parche de la línea (apartado 7). Digest del índice calculado por el operador el 2026-11-30 con `skopeo inspect --raw \| sha256sum`, con `linux/amd64` y `linux/arm64` |
+| Imagen | `ghcr.io/berriai/litellm`, la oficial, en GHCR; sin suscripción. **Línea LTS 1.108** (soporte largo): `# track: v1.108.35 line: v1.108`: avisa de cada parche de la línea (apartado 7). Digest del índice y plataformas (`linux/amd64` y `linux/arm64`), de la ejecución de `image-updates` del 2026-12-25 |
 | Usuario del contenedor | `root` dentro del contenedor, con `docker/prod_entrypoint.sh` como entrada (comprobado por el operador con `skopeo inspect --config`). Sin root en la máquina: ese root es `svc_runner`. Sin `User=` ni `UserNS=` |
 | Endurecimiento | `DropCapability=all`, `NoNewPrivileges=true` y `ReadOnly=true` con carpetas temporales para lo que escribe al arrancar (la interfaz web, sus recursos y la caché), que LiteLLM documenta. **Comprobado en `lifecycle`** con Podman 4.9.3: arranca y atiende así, sin capacidades, como el root de la imagen y sin poder escribir en `/app` |
 | Contrato | `database: none` en la 4a (`postgres` en la 4b), `providers: []` (vLLM y el STT no son instancias de la plataforma: se llega a ellos saliendo, apartado 3), `egress: true` |
