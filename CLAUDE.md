@@ -14,6 +14,7 @@ Lee `docs/SPEC.md` antes de cualquier tarea. Es la fuente de verdad: lo que no e
 - **No inventes** módulos, opciones ni parámetros. Si no puedes verificarlo en la documentación oficial, dilo en el PR.
 - **Simplicidad.** El operador es una sola persona. Justifica cualquier herramienta nueva.
 - **Solo software libre y gratuito.** Ansible comunitario; nada de Automation Platform, Automation Hub ni imágenes con suscripción.
+- **Nunca se adapta un test para que pase.** Si un test falla, se cambia el código hasta que lo pase. Si crees que lo que está mal es el test, para y pregunta al operador.
 - **Si el CI falla 5 veces por lo mismo**, para y pregunta.
 
 ## Qué leer para cada tarea
