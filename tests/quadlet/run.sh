@@ -10,6 +10,9 @@
 # change to a unit visible in the pull request, and proves that a refactor changes none.
 # After changing a template or a default on purpose, refresh it and commit the result:
 #   tests/quadlet/run.sh --update-golden
+# The digest of each image is not part of the copy (it says sha256:<digest>), only its
+# repository: a new version of an image is not a change of the unit. The digest is reviewed
+# in images.yml, quadlet_policy.py rejects a unit without one, and lifecycle runs the image.
 set -euo pipefail
 
 update_golden=false
@@ -63,6 +66,8 @@ ls "$work/roles"
 "$repo/scripts/validate-quadlets.sh" "$work/roles" || failures=$((failures + 1))
 
 echo "== role templates against the golden copy"
+# After validating them: the policy needs the real digests.
+find "$work/roles" -type f -exec sed -i -E '/^Image=/s/@sha256:[0-9a-f]{64}$/@sha256:<digest>/' {} +
 if $update_golden; then
   rm -rf "$here/golden"
   cp -r "$work/roles" "$here/golden"

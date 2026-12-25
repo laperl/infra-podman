@@ -7,7 +7,7 @@ Description=Observability agent, node_exporter (dev)
 
 [Container]
 ContainerName=dev-obs-node
-Image=quay.io/prometheus/node-exporter@sha256:011e2d12c5bff759b90804bda642664775d7b4b127bf5148539bb82d3f590bb7
+Image=quay.io/prometheus/node-exporter@sha256:<digest>
 Label=infra.env=dev
 Label=infra.app=obs
 Label=infra.component=node

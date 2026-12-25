@@ -7,7 +7,7 @@ After=dev-ff-ci.service
 
 [Container]
 ContainerName=dev-ffimport-ci
-Image=docker.io/fireflyiii/data-importer@sha256:59f2f26ddf6eb55e84ce0d571259c9aabd6ddfcc23dd4d3825ab01ad79e34930
+Image=docker.io/fireflyiii/data-importer@sha256:<digest>
 Label=infra.env=dev
 Label=infra.app=ffimport-ci
 Label=infra.component=app
