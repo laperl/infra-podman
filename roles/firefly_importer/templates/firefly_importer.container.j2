@@ -86,6 +86,8 @@ PidsLimit={{ firefly_importer_pids_limit }}
 
 [Service]
 Restart=on-failure
+{# 130 is 128 + SIGINT, how it ends when it is asked to stop: not a failure. #}
+SuccessExitStatus=130
 {% if firefly_importer_start_mode == 'always' %}
 
 [Install]

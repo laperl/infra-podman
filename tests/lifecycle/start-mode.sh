@@ -30,7 +30,8 @@ state() { "$as" systemctl --user show "$service" --property=ActiveState --value;
 started() { "$as" podman inspect "$name" --format '{{.State.StartedAt}}'; }
 no_changes() { grep -Eq 'changed=0 +unreachable=0 +failed=0' "$1" || fail "$2 shows changes"; }
 stopped() {
-  [[ $(state) == inactive ]] || fail "$1: $service is $(state), not inactive"
+  [[ $(state) == inactive ]] \
+    || fail "$1: $service is $(state), not inactive ($("$as" systemctl --user show "$service" --property=Result,ExecMainStatus | tr '\n' ' '))"
   if "$as" podman container exists "$name"; then fail "$1: $name exists"; fi
 }
 healthy() {
