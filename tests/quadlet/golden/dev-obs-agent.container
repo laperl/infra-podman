@@ -9,7 +9,7 @@ Description=Observability agent, vmagent (dev)
 
 [Container]
 ContainerName=dev-obs-agent
-Image=docker.io/victoriametrics/vmagent@sha256:cd0b125ac86821cbd6a020fc048908b2fc138d2ac121485c621a40ee63c93070
+Image=docker.io/victoriametrics/vmagent@sha256:<digest>
 Label=infra.env=dev
 Label=infra.app=obs
 Label=infra.component=agent

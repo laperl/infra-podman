@@ -9,7 +9,7 @@ Description=Observability agent, Fluent Bit (dev)
 
 [Container]
 ContainerName=dev-obs-journal
-Image=cr.fluentbit.io/fluent/fluent-bit@sha256:8db4e4fc1009fd6dabac7e6a3366ad006ca0c3a140ea938db79044d52964943d
+Image=cr.fluentbit.io/fluent/fluent-bit@sha256:<digest>
 Label=infra.env=dev
 Label=infra.app=obs
 Label=infra.component=journal

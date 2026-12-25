@@ -6,7 +6,7 @@ Description=LiteLLM ci (dev, local)
 
 [Container]
 ContainerName=dev-litellm-ci
-Image=ghcr.io/berriai/litellm@sha256:3feea1510aece7a1a867268a802559a800d3eaad56bd658fd4f917c15cac70e1
+Image=ghcr.io/berriai/litellm@sha256:<digest>
 Label=infra.env=dev
 Label=infra.app=litellm-ci
 Label=infra.component=app
