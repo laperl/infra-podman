@@ -779,3 +779,15 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **Si algún día hay TPM:** `systemd-cryptenroll --tpm2-device=auto` añade una llave más; después se borra la ranura del fichero.
 - **Aprobada por:** el operador, el 2026-12-11.
 - **SPEC:** 4.8.
+
+## 2026-12-25
+
+### R71. Skills de agentes: sin skills de terceros y comprobadas en el CI
+
+- **Decisión:** no se usan skills de terceros salvo que sean imprescindibles. Antes de descargar o instalar una, la IA dice al operador cuál es, de dónde viene y qué ejecuta, y espera su aprobación; además, se audita. Las skills del repo (`.claude/skills/`) las comprueba `tests/unit/test_skills.py` en el job `lint`: formato del estándar Agent Skills (frontmatter con `name` igual a la carpeta y `description` de 1.024 caracteres como máximo), ninguna carpeta `scripts/` y ninguna señal de instrucciones escondidas (caracteres Unicode invisibles, bloques largos tipo base64, frases para saltarse las instrucciones). Una skill que necesite `scripts/` o dé un falso positivo lleva una excepción aprobada por el operador. Una skill se queda solo si aporta lo que el modelo no puede adivinar (reglas del repo, preferencias, datos); al cambiar de modelo se revisa si sigue haciendo falta.
+- **Motivo:** una skill es código e instrucciones que el agente sigue con los permisos del usuario. En los registros públicos, el 26,1 % de las skills tiene al menos una vulnerabilidad, y las que llevan scripts tienen 2,12 veces más probabilidad de tenerla (arXiv 2601.10338); otro estudio confirmó 157 skills maliciosas entre 98.380 (arXiv 2602.06547). El test usa solo la biblioteca estándar y PyYAML, que ya está en `scripts/requirements-lint.txt`: no añade herramientas ni toca la imagen de Ansible.
+- **Descartado:**
+  - **El validador de referencia del estándar (`skills-ref`):** una dependencia más para comprobar tres campos.
+  - **Un paso nuevo en `lint.yml`:** el paso de tests unitarios ya lo recoge.
+- **Aprobada por:** el operador, el 2026-12-25.
+- **SPEC:** 8.

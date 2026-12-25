@@ -372,6 +372,7 @@ Se evalúa si un agente (por ejemplo OpenClaw) recibe capacidad amplia de ejecut
 - Que cualquier IA ejecute `apply`, haga merge, cree tags o acceda a los servidores.
 - Gestionar desde Ansible el Docker de vLLM en esta etapa.
 - Añadir herramientas, paneles o servicios no listados aquí sin aprobación.
+- Descargar o instalar skills de terceros sin avisar antes al operador y sin su aprobación (R71).
 - Software de pago o que pida suscripción (por ejemplo, Ansible Automation Platform, Automation Hub o `registry.redhat.io`).
 - Preguntar de nuevo por el cifrado del portátil: ya está resuelto.
 
