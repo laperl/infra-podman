@@ -15,7 +15,7 @@ Fuente de todo lo que dice este documento de la imagen, salvo que se diga otra c
 | Dato | Valor |
 | --- | --- |
 | Nombres | De código `pgadmin`; corto `pgadmin` (7 letras, su nombre real, R52) |
-| Imagen | `docker.io/dpage/pgadmin4`, la oficial, en Docker Hub; sin suscripción. Se sigue la versión exacta: `# track: 9.19`, que corrige 15 vulnerabilidades del modo servidor. Digest del índice calculado por el operador el 2026-11-18 con `skopeo inspect --raw \| sha256sum`, con `linux/amd64` y `linux/arm64` |
+| Imagen | `docker.io/dpage/pgadmin4`, la oficial, en Docker Hub; sin suscripción. Se sigue la versión exacta: `# track: 9.20`, que corrige 14 vulnerabilidades (CVE-2026-145782 a CVE-2026-145795). Digest del índice y plataformas (`linux/amd64` y `linux/arm64`), de la ejecución de `image-updates` del 2026-12-25 |
 | Usuario del contenedor | `pgadmin`, UID y GID 5050. Sin `User=` ni `UserNS=`: como Firefly con su UID 33, el 5050 de dentro es un UID subordinado de `svc_runner` en el host |
 | Endurecimiento | `DropCapability=all` y `NoNewPrivileges=true`, sin excepción: la imagen lo contempla y entonces escucha en el 8080. `ReadOnly=true` (apartado 4). Comprobado en `lifecycle` |
 | Contrato | `database: none` (sus datos propios van en SQLite, en su volumen), `providers: [postgres]` (al menos una en `connects_to`), `egress: false`. Además, está en `infra_postgres_admins` (apartado 3) |
