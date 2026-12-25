@@ -12,6 +12,8 @@ Input, as JSON in the environment variable MACHINE_REPORT_INPUT:
   env       dev | prod
   declared  the instances the inventory declares for this machine, as <short>-<name>,
             "backup" and, on the machine of the observability store, "obs"
+  manual    the declared instances with start_mode: manual (R72), as <short>-<name>: the
+            operator starts them, so one that is stopped is not a problem
   secrets   names of the Podman secrets the inventory installs on this machine
   outside   services outside the platform that an application of this machine needs, each
             {name, host, port, path, app}: today the model servers of LiteLLM (R66). Any
@@ -208,7 +210,18 @@ def describe_item(line: str) -> str:
     return f"línea que no se entiende: {line}"
 
 
-def report(data: dict, host: str, env: str, declared: list[str], secrets: list[str]) -> tuple[list[str], list[str]]:
+def stopped_by_hand(data: dict, env: str, manual: list[str]) -> dict[str, str]:
+    """{instance: its service} for each manual instance that is installed and not running.
+
+    Only inactive: a service that failed is a problem, whoever started it, and one that is
+    not installed yet has no service."""
+    services = {instance: f"{env}-{instance}.service" for instance in manual}
+    return {instance: service for instance, service in services.items()
+            if (data["services"].get(service) or {}).get("ActiveState") == "inactive"}
+
+
+def report(data: dict, host: str, env: str, declared: list[str], secrets: list[str],
+           manual: list[str] | None = None) -> tuple[list[str], list[str]]:
     """The lines of the report and the list of problems."""
     lines: list[str] = [f"=== {host} ({env}) ==="]
     problems: list[str] = []
@@ -219,13 +232,20 @@ def report(data: dict, host: str, env: str, declared: list[str], secrets: list[s
         problems.extend(f"no se pudo leer: {error}" for error in data["errors"])
 
     lines.append("SERVICIOS (contenedores de la plataforma)")
+    resting = stopped_by_hand(data, env, manual or [])
     for container in containers:
         text, problem = container_line(container)
+        if label(container, "infra.app") in (manual or []):
+            text += ". Arranque: manual"
         lines.append(f"  {text}")
         if problem:
             problems.append(problem)
     running_apps = {label(container, "infra.app") for container in containers}
-    for instance in sorted(set(declared) - {"backup"} - running_apps):
+    for instance, service in sorted(resting.items()):
+        if instance not in running_apps:
+            lines.append(f"  {env}-{instance}: PARADO A PROPÓSITO (start_mode: manual). "
+                         f"Se arranca con: svc systemctl --user start {service}")
+    for instance in sorted(set(declared) - {"backup"} - running_apps - set(resting)):
         lines.append(f"  FALTA {instance}: está en el inventario y no tiene contenedor")
         problems.append(f"{instance} está declarada y no tiene contenedor")
     if not containers and not set(declared) - {"backup"}:
@@ -238,7 +258,7 @@ def report(data: dict, host: str, env: str, declared: list[str], secrets: list[s
     timed = {timer[: -len(".timer")] for timer in data["timers"]}
     for service, properties in sorted(data["services"].items()):
         stem = service[: -len(".service")]
-        if stem in running_names or stem in timed:
+        if stem in running_names or stem in timed or service in resting.values():
             continue
         state = properties.get("ActiveState", "?")
         lines.append(f"  {service}: NO ESTÁ EN MARCHA ({state})")
@@ -347,7 +367,7 @@ def main() -> int:
     data = collect()
     data["outside"] = probe(given.get("outside", []))
     lines, _ = report(data, given.get("host", "?"), given.get("env", "?"),
-                      given.get("declared", []), given.get("secrets", []))
+                      given.get("declared", []), given.get("secrets", []), given.get("manual", []))
     print("\n".join(lines))
     return 0
 

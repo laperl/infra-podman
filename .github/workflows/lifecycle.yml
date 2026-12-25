@@ -811,6 +811,10 @@ jobs:
       - name: "Manual: deployed and healthy (docs/OPERATIONS.md, 1 and 4)"
         run: tests/lifecycle/check-operations.sh pgadmin
 
+      # R72: the operator starts it; an apply never starts nor stops it, and check knows.
+      - name: "Start mode manual: stopped stays stopped, running stays running, and back to always"
+        run: tests/lifecycle/start-mode.sh pgadmin ci dev-pgadmin-ci tests/lifecycle/pgadmin-vars.yml 2>&1 | tee -a all.log
+
       - name: Retire it, keeping its volume; PostgreSQL keeps running
         run: |
           tests/lifecycle/playbook.sh -i "$INV" $PA -e pgadmin_retire=ci playbooks/pgadmin.yml 2>&1 | tee -a all.log
@@ -1811,6 +1815,10 @@ jobs:
 
       - name: "Manual: deployed and healthy (docs/OPERATIONS.md, 1 and 4)"
         run: tests/lifecycle/check-operations.sh litellm
+
+      # R72: the operator starts it; an apply never starts nor stops it, and check knows.
+      - name: "Start mode manual: stopped stays stopped, running stays running, and back to always"
+        run: tests/lifecycle/start-mode.sh litellm ciext dev-litellm-ciext tests/lifecycle/litellm-vars.yml 2>&1 | tee -a all.log
 
       # R66: a model server that does not answer is a warning on apply and a problem in check,
       # never a stop; LiteLLM stays healthy.

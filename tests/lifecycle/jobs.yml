@@ -105,6 +105,10 @@ rules:
       - docs/POSTGRES.md
     jobs: [postgres, backup]
 
+  - name: Start mode of an instance (R72)
+    paths: [tests/lifecycle/start-mode.sh]
+    jobs: [pgadmin, litellm]
+
   - name: Networks of the pairs
     paths: [docs/NETWORK.md]
     jobs: [postgres, firefly, firefly_importer]

@@ -28,6 +28,7 @@ litellm_instances:
       - model_name: falso-modelo
         server: falso
         litellm_params: {model: hosted_vllm/falso-modelo}
+    # start_mode: manual         # you start it when you need it (default always, R72)
     # log_level: INFO            # DEBUG, INFO, WARNING or ERROR; never prompts
     # request_timeout: 600       # seconds
     # graceful_shutdown: 60      # seconds for the running answers when it stops

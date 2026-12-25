@@ -39,6 +39,7 @@ litellm_instances:
         server: stt
         litellm_params: {model: openai/whisper-1}
         model_info: {mode: audio_transcription}
+    # start_mode: manual         # you start it when you need it (default always, R72)
     # log_level: INFO            # DEBUG, INFO, WARNING or ERROR; never prompts
     # request_timeout: 600       # seconds
     # graceful_shutdown: 60      # seconds for the running answers when it stops

@@ -136,6 +136,7 @@ Otras:
 
 | Qué | Orden | Dónde |
 | --- | --- | --- |
+| Arrancar o parar una instancia de `start_mode: manual` | `svc systemctl --user start prod-<corto>-<instancia>.service`, o `stop` | La suya |
 | Reiniciar Postgres | `svc systemctl --user restart prod-pg-main.service` | Portátil |
 | Reiniciar el servidor de copias | `svc systemctl --user restart prod-backup-server.service` | Servidor principal |
 | Comprobar ahora el aviso de escritorio | `systemctl --user start infra-podman-backup-notify.service` (tu usuario, sin `svc`) | Portátil |
@@ -149,7 +150,7 @@ Repásalo tras un reinicio, tras un `apply` o cuando quieras quedarte tranquilo.
 
 | Bloque | Qué dice |
 | --- | --- |
-| `SERVICIOS` | Cada contenedor: en marcha o parado, sano o no, por dónde se entra, sus redes y su imagen. `FALTA` si una instancia del inventario no tiene contenedor |
+| `SERVICIOS` | Cada contenedor: en marcha o parado, sano o no, por dónde se entra, sus redes y su imagen. `FALTA` si una instancia del inventario no tiene contenedor. `PARADO A PROPÓSITO` si es de `start_mode: manual` ([`services/README.md`](services/README.md), apartado 7): no es un problema |
 | `TAREAS PROGRAMADAS` | Cada temporizador: activo o no, cuándo salta, cuándo saltó y cómo terminó |
 | `REDES` y `VOLÚMENES` | Los que hay y de qué instancia son. De cada red, a dónde deja salir, tal como la tiene Podman: `interna (sin salida)`, `salida SOLO a <direcciones>` o `CON SALIDA A TODO` |
 | `COPIAS` | Qué copia el backup de esa máquina, línea a línea, y el resultado de la última copia y del último envío (apartado 2). `FUERA DE LA COPIA`: un volumen que nada copia; se activa con `backup:` en su instancia ([`services/README.md`](services/README.md), apartado 8) |

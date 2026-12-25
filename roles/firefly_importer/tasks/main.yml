@@ -32,6 +32,7 @@
       - firefly_importer_client_id | length == 0 or firefly_importer_single | bool
       - not firefly_importer_single | bool or firefly_importer_vanity_url | length > 0
       - firefly_importer_item.pg_hba is not defined
+      - firefly_importer_item.start_mode is not defined
       - firefly_importer_networking is mapping and firefly_importer_networking.keys() | difference(['inbound', 'connects_to']) | length == 0
       - (firefly_importer_networking.inbound | default({})).keys() | difference(['publish']) | length == 0
       - firefly_importer_launcher_name is match('^[^\n\[\]=]+$')
@@ -56,7 +57,8 @@
       Europe/Madrid; session_lifetime minutes above 0; ignore_duplicate_errors true or false;
       connection_timeout seconds; log_level debug, info, notice, warning, error, critical, alert
       or emergency; memory like 512m; cpus a number; pids_limit above 0; no backup: it has nothing
-      to copy; launcher_name without [ ] or =; launcher_command a list of words with only letters,
+      to copy;
+      no start_mode: yet (R72: systemd takes its stop for a failure); launcher_name without [ ] or =; launcher_command a list of words with only letters,
       digits and ._/:=@+,- (no spaces, quotes or %), without the address.
     quiet: true
 

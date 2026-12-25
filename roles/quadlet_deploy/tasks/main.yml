@@ -13,8 +13,12 @@
       - quadlet_deploy_units | selectattr('name', 'undefined') | list | length == 0
       - quadlet_deploy_units | map(attribute='name') | map('regex_search', '\.(container|network|volume)$') | select('none') | list | length == 0
       - not quadlet_deploy_purge or quadlet_deploy_state == 'absent'
-      - quadlet_deploy_start or quadlet_deploy_wait_healthy | length == 0
-    fail_msg: "quadlet_deploy needs quadlet_deploy_units (template, name), only .container, .network and .volume; purge only with state absent"
+      - quadlet_deploy_start_mode in ['always', 'manual', 'scheduled']
+      - quadlet_deploy_start_mode != 'scheduled' or quadlet_deploy_wait_healthy | length == 0
+    fail_msg: >-
+      quadlet_deploy needs quadlet_deploy_units (template, name), only .container, .network and
+      .volume; purge only with state absent; quadlet_deploy_start_mode always, manual or
+      scheduled, and with scheduled nothing to wait for
     quiet: true
 
 # Its home and environment, read in one place (roles/service_user), which also stops
@@ -29,6 +33,7 @@
     quadlet_deploy_env: "{{ service_user_env }}"
     quadlet_deploy_containers: "{{ quadlet_deploy_units | map(attribute='name') | select('match', '.*\\.container$') | list }}"
     quadlet_deploy_changed_services: []
+    quadlet_deploy_running: []
 
 # Separate files, so meta: flush_handlers does not inherit a condition.
 - name: Install the units
