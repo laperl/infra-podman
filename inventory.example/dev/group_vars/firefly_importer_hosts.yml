@@ -14,7 +14,6 @@ firefly_importer_instances:
       connects_to: [ff-casa]       # the Firefly instances it imports into; no pg_hba, no egress
     client_id: 2                 # the Client ID of the OAuth client in that Firefly; not a secret
     locale: es_ES                # how an ambiguous amount like 14.000 is read (default en_US)
-    # start_mode: manual         # you start it when you need it (default always, R72)
     # timezone: Europe/Madrid    # default UTC
     # session_lifetime: 120      # minutes until you authorize again
     # log_level: notice          # debug writes your transactions in the journal

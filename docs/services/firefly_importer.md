@@ -82,7 +82,6 @@ Todas las opciones: el [`.env.example` de la v2.3.5](https://github.com/firefly-
 | `connection_timeout` (`CONNECTION_TIMEOUT`) | `31.41` | Segundos que espera a Firefly en cada petición |
 | `log_level` (`LOG_LEVEL`) | `notice` | Detalle del registro. `debug` deja en el journal datos de tus movimientos: solo para depurar y un rato |
 | `memory`, `cpus`, `pids_limit` | `512m`, `1`, `200` | Límites |
-| `start_mode` | `always` | `manual` si solo lo quieres cuando lo arranques tú ([`README.md`](README.md), apartado 7) |
 | `launcher`, `launcher_name`, `launcher_command` | sí, «Firefly Importer (<instancia>)», `[xdg-open]` | Su lanzador |
 | `image` | `firefly_importer_image` | Otra de `images.yml`, para probar una versión |
 

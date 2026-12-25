@@ -30,7 +30,6 @@
 #   log_level, memory, cpus, pids_limit: as the defaults below
 #   image:    the variable of playbooks/group_vars/all/images.yml with its image (default
 #             firefly_importer_image)
-#   start_mode: always, or manual to start it yourself when you need it (default always, R72)
 #   launcher: false on a machine without a desktop (default true)
 #   launcher_name:    its name in the menu (default "Firefly Importer (<name>)")
 #   launcher_command: the browser, as a list of words, without the address, which the role
@@ -77,8 +76,6 @@ firefly_importer_ignore_duplicate_errors: "{{ firefly_importer_item.ignore_dupli
 firefly_importer_connection_timeout: "{{ firefly_importer_item.connection_timeout | default('31.41') }}"
 firefly_importer_image_var: "{{ firefly_importer_item.image | default('firefly_importer_image') }}"
 firefly_importer_container_image: "{{ lookup('ansible.builtin.vars', firefly_importer_image_var) }}"
-# Who starts it (R72, docs/services/README.md, section 7).
-firefly_importer_start_mode: "{{ firefly_importer_item.start_mode | default('always') }}"
 # LOG_LEVEL of Laravel, to the journal of the service user. The importer's own default is
 # debug, which writes your transactions in the log.
 firefly_importer_log_level: "{{ firefly_importer_item.log_level | default('notice') }}"

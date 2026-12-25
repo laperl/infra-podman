@@ -13,7 +13,7 @@ import yaml
 from jinja2 import ChainableUndefined, Environment
 
 ROOT = Path(__file__).resolve().parents[2]
-ROLES = ("litellm", "pgadmin", "firefly_importer")
+ROLES = ("litellm", "pgadmin")
 
 
 def load(name: str, path: str):

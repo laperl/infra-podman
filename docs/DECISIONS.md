@@ -805,6 +805,6 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - **Un sí/no (`autostart: false`):** no dice si lo lanza un temporizador, lo arranca el operador o está caído.
   - **Que el `apply` respete cualquier cosa parada:** un servicio caído en producción se quedaría caído sin avisar.
   - **Arrancar con la primera conexión (`on-demand`):** sin probar con Quadlet 4.9. Sería un valor más de `start_mode`; queda en el ROADMAP, solo para pgAdmin.
-- **Por partes:** primero LiteLLM, pgAdmin y el Data Importer. Postgres y Firefly lo **rechazan** hasta tratar las copias diarias y las tareas programadas, que hoy los necesitan en marcha; después, las piezas propias de la plataforma.
+- **Por partes:** primero LiteLLM y pgAdmin. Postgres y Firefly lo **rechazan** hasta tratar las copias diarias y las tareas programadas, que hoy los necesitan en marcha. El Data Importer también: no para con SIGTERM (Podman lo mata a los 10 s) y con SIGINT sale con el código 111, así que systemd da por fallo una parada normal (visto en `lifecycle`, 2026-12-25). Después, las piezas propias de la plataforma.
 - **Aprobada por:** el operador, el 2026-12-25.
 - **SPEC:** 4.2.

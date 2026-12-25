@@ -79,17 +79,11 @@ HealthTimeout=10s
 DropCapability=all
 NoNewPrivileges=true
 # Resource limits (R46), the only place they are written (docs/COMPATIBILITY.md).
-{# SIGINT, as Firefly's: with SIGTERM it does not stop, Podman kills it after 10 seconds and
-   systemd calls the stop a failure. StopSignal= does not exist in Quadlet 4.9. #}
-PodmanArgs=--memory={{ firefly_importer_memory }} --cpus={{ firefly_importer_cpus }} --stop-signal=SIGINT
+PodmanArgs=--memory={{ firefly_importer_memory }} --cpus={{ firefly_importer_cpus }}
 PidsLimit={{ firefly_importer_pids_limit }}
 
 [Service]
 Restart=on-failure
-{# 130 is 128 + SIGINT, how it ends when it is asked to stop: not a failure. #}
-SuccessExitStatus=130
-{% if firefly_importer_start_mode == 'always' %}
 
 [Install]
 WantedBy=default.target
-{% endif %}

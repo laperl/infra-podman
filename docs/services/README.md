@@ -134,7 +134,7 @@ svc systemctl --user stop prod-pgadmin-casa.service    # al terminar
 
 - **Ponerla en `manual` no la para:** el siguiente `apply` la reinicia una vez, porque cambia su unidad. Párala tú después.
 - **Su lanzador del menú solo abre el navegador:** si está parada, da error de conexión.
-- **Hoy lo admiten** LiteLLM, pgAdmin y el Data Importer. Firefly y Postgres lo rechazan en el `plan`.
+- **Hoy lo admiten** LiteLLM y pgAdmin. Firefly, su Data Importer y Postgres lo rechazan en el `plan`.
 - **`scheduled`** es el tercer modo, de los contenedores que lanza un temporizador (las copias). Lo fija el rol: en una instancia se rechaza.
 
 **Quitar una instancia:**

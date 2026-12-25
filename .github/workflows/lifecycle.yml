@@ -979,10 +979,6 @@ jobs:
       - name: "Manual: deployed and healthy (docs/OPERATIONS.md, 1 and 4)"
         run: tests/lifecycle/check-operations.sh firefly_importer
 
-      # R72: the operator starts it; an apply never starts nor stops it, and check knows.
-      - name: "Start mode manual: stopped stays stopped, running stays running, and back to always"
-        run: tests/lifecycle/start-mode.sh firefly_importer ci dev-ffimport-ci tests/lifecycle/firefly_importer-vars.yml 2>&1 | tee -a all.log
-
       - name: Retire it; Firefly keeps running, still on the network of the pair
         run: |
           tests/lifecycle/playbook.sh -i "$INV" $IM -e firefly_importer_retire=ci playbooks/firefly_importer.yml 2>&1 | tee -a all.log
