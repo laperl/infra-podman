@@ -123,6 +123,32 @@
   loop_control:
     loop_var: quadlet_deploy_network
 
+# The images before the units: a pull can fail (no space left, no network), and then nothing
+# has changed. With the units written first, the next apply would find them equal, restart
+# nothing and end well with the old image still running.
+- name: Check which images are already present
+  ansible.builtin.command:
+    cmd: podman image exists {{ item }}
+  loop: "{{ quadlet_deploy_images }}"
+  environment: "{{ quadlet_deploy_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  register: quadlet_deploy_image_exists
+  changed_when: false
+  failed_when: quadlet_deploy_image_exists.rc not in [0, 1]
+  check_mode: false
+
+- name: Pull the missing images
+  ansible.builtin.command:
+    cmd: podman pull --quiet {{ item.item }}
+  loop: "{{ quadlet_deploy_image_exists.results | selectattr('rc', 'equalto', 1) | list }}"
+  loop_control:
+    label: "{{ item.item }}"
+  environment: "{{ quadlet_deploy_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  changed_when: true
+
 - name: Install the units
   ansible.builtin.template:
     src: "{{ quadlet_deploy_common if item.common | default(false) else quadlet_deploy_templates }}/{{ item.template }}"
@@ -170,29 +196,6 @@
        | select('in', quadlet_deploy_changed_networks) | list }}
   loop_control:
     loop_var: quadlet_deploy_network
-
-- name: Check which images are already present
-  ansible.builtin.command:
-    cmd: podman image exists {{ item }}
-  loop: "{{ quadlet_deploy_images }}"
-  environment: "{{ quadlet_deploy_env }}"
-  become: true
-  become_user: "{{ service_user }}"
-  register: quadlet_deploy_image_exists
-  changed_when: false
-  failed_when: quadlet_deploy_image_exists.rc not in [0, 1]
-  check_mode: false
-
-- name: Pull the missing images
-  ansible.builtin.command:
-    cmd: podman pull --quiet {{ item.item }}
-  loop: "{{ quadlet_deploy_image_exists.results | selectattr('rc', 'equalto', 1) | list }}"
-  loop_control:
-    label: "{{ item.item }}"
-  environment: "{{ quadlet_deploy_env }}"
-  become: true
-  become_user: "{{ service_user }}"
-  changed_when: true
 
 # In a plan nothing is reloaded, so a new unit does not exist for systemd yet.
 - name: Show what would be restarted
