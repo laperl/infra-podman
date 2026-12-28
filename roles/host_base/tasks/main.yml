@@ -140,3 +140,15 @@
   become: true
   become_user: "{{ service_user }}"
   environment: "{{ service_user_env }}"
+
+# The containers belong to the service user, so the operator's own podman does not see them.
+# A script and not a shell function: it also works inside scripts and over ssh. Root owns it
+# because what it holds ends up running under sudo. It grants no permission (see its header).
+- name: Install svc, the operator's command to act as the service user
+  ansible.builtin.template:
+    src: svc.sh
+    dest: /usr/local/bin/svc
+    owner: root
+    group: root
+    mode: "0755"
+    validate: /usr/bin/bash -n %s

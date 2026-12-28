@@ -262,7 +262,7 @@ La instalación de antes (una unidad Quadlet de tu usuario, con la red del host,
 
 ## 11. Instalar y operar
 
-Abajo, `servidor` es la máquina (lo que pones en `--limit`) y `<instancia>`, el `name:` de una instancia. Lo común a todas las aplicaciones (la función `svc`, `plan`, `apply`, retirar y purgar) está en [`OPERATIONS.md`](../OPERATIONS.md) y en [`README.md`](README.md), apartado 7: aquí solo va lo propio de LiteLLM. Todo cambio se hace en tu inventario y con `deploy.sh`, nunca a mano en la máquina.
+Abajo, `servidor` es la máquina (lo que pones en `--limit`) y `<instancia>`, el `name:` de una instancia. Lo común a todas las aplicaciones (la orden `svc`, `plan`, `apply`, retirar y purgar) está en [`OPERATIONS.md`](../OPERATIONS.md) y en [`README.md`](README.md), apartado 7: aquí solo va lo propio de LiteLLM. Todo cambio se hace en tu inventario y con `deploy.sh`, nunca a mano en la máquina.
 
 ### 11.1. Instalar
 

@@ -74,9 +74,7 @@ run() {
   script=$work/$name.sh
   {
     echo 'set -Eeuo pipefail'
-    # svc, as docs/SETUP.md (step 12) has it in the operator's ~/.bashrc.
-    # shellcheck disable=SC2016  # written to the script, expanded there
-    echo 'svc() { (cd / && sudo -u svc_runner env HOME="$(getent passwd svc_runner | cut -d: -f6)" XDG_RUNTIME_DIR="/run/user/$(id -u svc_runner)" "$@"); }'
+    # svc is the real command, which the base playbook installs in /usr/local/bin.
     # In the manual, servidor is another machine; here it is the same one.
     # shellcheck disable=SC2016
     echo 'ssh() { if [[ $1 == -n ]]; then shift; exec </dev/null; fi; [[ $1 == servidor ]] || return 99; shift; "$@"; }'

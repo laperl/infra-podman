@@ -61,7 +61,7 @@ Para ver qué copia exactamente una máquina: `./deploy.sh plan check --env prod
 
 ## 5. Mirar las copias
 
-Las órdenes usan la función `svc` ([`SETUP.md`](SETUP.md), paso 12), en la máquina que tiene las copias.
+Las órdenes usan la orden `svc` ([`SETUP.md`](SETUP.md), paso 12), en la máquina que tiene las copias.
 
 **Los temporizadores**, con la próxima ejecución y la última:
 

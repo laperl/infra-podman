@@ -2,7 +2,7 @@
 
 Qué hacer cuando algo falla, ordenado por pieza. Busca el mensaje que ves (Ctrl+F con un trozo): aquí está tal como lo escribe el código, con `…` en lo que cambia en cada caso.
 
-- Las órdenes funcionan desde cualquier carpeta, salvo `./deploy.sh`, que va en tu copia del código. Usan la función `svc` de [`SETUP.md`](SETUP.md), paso 12.
+- Las órdenes funcionan desde cualquier carpeta, salvo `./deploy.sh`, que va en tu copia del código. Usan la orden `svc` de [`SETUP.md`](SETUP.md), paso 12.
 - En DEV, cambia `prod` por `dev` y `laptop`/`servidor` por `vm`.
 - Lo que depende de SELinux está marcado **«por comprobar en el portátil»**: el CI no tiene SELinux.
 - Cómo está montada cada pieza: [`ARCHITECTURE.md`](ARCHITECTURE.md). El día a día y cómo restaurar: [`OPERATIONS.md`](OPERATIONS.md).
@@ -69,6 +69,8 @@ Qué hacer cuando algo falla, ordenado por pieza. Busca el mensaje que ves (Ctrl
 | `Podman 4.9 or newer is required. Found: …` | Podman no está instalado o es antiguo | En Ubuntu: `sudo apt install podman` |
 | `… is missing on …` (por ejemplo `/usr/bin/newuidmap`) | Falta una orden que Podman sin root necesita | En Ubuntu lo instala `apply base`. En el portátil viene con Fedora: avísame |
 | `/etc/subuid has no range for svc_runner` (o `/etc/subgid`) | El usuario no tiene rangos de identificadores para sus contenedores | El mensaje da la orden `sudo usermod --add-subuids … --add-subgids … svc_runner`: avísame antes, para elegir un rango que no pise otro |
+| `svc: command not found` | Esa máquina no tiene aún la orden `svc` | `./deploy.sh apply base --limit <máquina>` ([`SETUP.md`](SETUP.md), paso 12) |
+| `svc: no existe el usuario …` o `svc: no está en marcha la sesión de systemd de …` | Falta el usuario de servicio, o su sesión (linger) no ha arrancado | `./deploy.sh apply base --limit <máquina>`: crea el usuario, activa el linger y arranca su sesión |
 | `podman info as svc_runner does not report rootless mode` | Podman no funciona sin root para ese usuario | `svc podman info` y mándame la salida |
 | Los contenedores no arrancan tras reiniciar | Falta el linger del usuario | `loginctl show-user svc_runner -p Linger` tiene que decir `Linger=yes`. Si no, `./deploy.sh apply base --limit <máquina>` |
 

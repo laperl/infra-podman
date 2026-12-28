@@ -5,7 +5,7 @@ El día a día: qué hay en marcha, cómo van las copias, cómo lanzar algo a ma
 **Cómo leer las órdenes:**
 
 - Funcionan **desde cualquier carpeta**. Cada bloque dice en qué máquina va: el portátil o el servidor principal.
-- Usan la función `svc` de [`SETUP.md`](SETUP.md), paso 12, que tienes en tu `~/.bashrc` del portátil y del servidor principal. Hace falta porque los contenedores son de `svc_runner`, no tuyos. Pide la contraseña de sudo de esa máquina.
+- Usan la orden `svc` de [`SETUP.md`](SETUP.md), paso 12, que instala `apply base` en cada máquina (`svc --help`). Hace falta porque los contenedores son de `svc_runner`, no tuyos. Pide la contraseña de sudo de esa máquina.
 - Lo que va entre `<…>` lo cambias tú. Por ejemplo, `<base>` por el nombre de una base de datos.
 - **`main` es la instancia de Postgres de los ejemplos:** cambia `pg-main` por `pg-<tu instancia>` ([`NAMING.md`](NAMING.md), apartado 3).
 - **`servidor` es tu alias de ssh del servidor principal.** Si entras con otro nombre (por ejemplo `mi-servidor`), cámbialo en las órdenes de `ssh` y `scp`.
