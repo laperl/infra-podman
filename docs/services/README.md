@@ -133,6 +133,8 @@ svc systemctl --user stop prod-pgadmin-casa.service    # al terminar
 ```
 
 - **Ponerla en `manual` no la para:** el siguiente `apply` la reinicia una vez, porque cambia su unidad. Párala tú después.
+- **Encendida, sigue encendida** hasta que la pares o se apague la máquina. Si se cae, systemd la vuelve a levantar (`Restart=on-failure`), como a las demás.
+- **Tras reiniciar la máquina queda siempre parada**, también si estaba encendida al apagarla: no se recuerda cómo estaba.
 - **Su lanzador del menú solo abre el navegador:** si está parada, da error de conexión.
 - **Hoy lo admiten** LiteLLM y pgAdmin. Firefly, su Data Importer y Postgres lo rechazan en el `plan`.
 - **`scheduled`** es el tercer modo, de los contenedores que lanza un temporizador (las copias). Lo fija el rol: en una instancia se rechaza.
