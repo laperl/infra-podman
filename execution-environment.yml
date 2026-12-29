@@ -19,10 +19,11 @@ dependencies:
     package_pip: ansible-runner==2.4.3
   galaxy:
     collections:
-      - name: containers.podman
-        version: "1.21.2"
-      - name: ansible.posix
-        version: "2.2.2"
+      # From its own Git repository and pinned by commit, not from Galaxy (R73). The same
+      # commit as requirements.yml (keep both in sync).
+      - name: https://github.com/containers/ansible-podman-collections.git
+        type: git
+        version: ce4ffb26664ff016927abe6e1afa2f7aa1957d2d  # 1.21.2
   system:
     # keepassxc ships keepassxc-cli, used by plugins/lookup/kdbx.py (SPEC 4.5)
     - keepassxc [platform:rpm]
@@ -32,6 +33,9 @@ additional_build_steps:
   prepend_base:
     # ansible-builder installs Python packages with pip; fedora-minimal does not ship it.
     - RUN $PKGMGR install -y python3-pip && $PKGMGR clean all
+  prepend_galaxy:
+    # Only in the stage that downloads the collection: git does not reach the final image.
+    - RUN $PKGMGR install -y git-core && $PKGMGR clean all
   append_final:
     - LABEL org.opencontainers.image.source="https://github.com/laperl/infra-podman"
     - LABEL org.opencontainers.image.description="Ansible execution environment for infra-podman"

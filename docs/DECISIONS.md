@@ -797,7 +797,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 ### R73. Las colecciones de Ansible, de su repositorio de Git y fijadas por commit, no de Galaxy (cambia R12)
 
 - **Decisión:** `requirements.yml` baja `containers.podman` de su repositorio oficial de GitHub, fijada por el SHA del commit de su versión. `ansible.posix` se quita: nada del repo la usa.
-- **Alcance:** solo el job `lint`. La imagen de Ansible (`execution-environment.yml`) sigue como estaba; el mismo cambio en ella se propone aparte y lo aprueba el operador.
+- **Alcance:** el job `lint` (`requirements.yml`) y la imagen de Ansible (`execution-environment.yml`), con el mismo commit. En la imagen, `git` se instala solo en la fase que baja la colección y no llega a la imagen final.
 - **Motivo: seguridad.** El caso, en breve:
   - **Qué pasó:** Ansible Galaxy, el registro público de colecciones, cerró el 2026-12-26 por un incidente de seguridad que confirmó su equipo ([aviso oficial](https://forum.ansible.com/t/galaxy-ansible-com-currently-down/47041)). La empresa que dice haberlo descubierto lo sitúa desde el 2026-12-07. A 2026-12-29, nadie ha dicho que se alterase ninguna colección.
   - **Cómo se vio aquí:** el job `lint` empezó a fallar con un 503. Eso solo pedía esperar; se cambia por lo siguiente.
