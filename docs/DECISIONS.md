@@ -798,8 +798,11 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 
 - **Decisión:** `requirements.yml` baja `containers.podman` de su repositorio oficial de GitHub, fijada por el SHA del commit de su versión. `ansible.posix` se quita: nada del repo la usa.
 - **Alcance:** solo el job `lint`. La imagen de Ansible (`execution-environment.yml`) sigue como estaba; el mismo cambio en ella se propone aparte y lo aprueba el operador.
-- **Motivo:** Ansible Galaxy está cerrada desde el 2026-12-26 por un incidente de seguridad que confirmó su equipo ([aviso oficial](https://forum.ansible.com/t/galaxy-ansible-com-currently-down/47041)). Quien lo descubrió lo sitúa desde el 2026-12-07; nadie ha dicho que se alterase ninguna colección. Además de dejar el CI en rojo, enseña el fallo de fondo: Galaxy se fijaba por número de versión, y quien controle el registro puede servir otro contenido con el mismo número. El SHA de un commit identifica el contenido, como el digest de las imágenes (D6) y el SHA de las actions.
-- **La imagen en uso:** es de la rama `chore/ansible-core-2.22` (`sha-d44657e`), construida el 2026-12-02, antes de esa fecha. Las cinco construidas entre el 21 y el 25 de diciembre no están fijadas en ningún sitio: no se usan.
+- **Motivo: seguridad.** El caso, en breve:
+  - **Qué pasó:** Ansible Galaxy, el registro público de colecciones, cerró el 2026-12-26 por un incidente de seguridad que confirmó su equipo ([aviso oficial](https://forum.ansible.com/t/galaxy-ansible-com-currently-down/47041)). La empresa que dice haberlo descubierto lo sitúa desde el 2026-12-07. A 2026-12-29, nadie ha dicho que se alterase ninguna colección.
+  - **Cómo se vio aquí:** el job `lint` empezó a fallar con un 503. Eso solo pedía esperar; se cambia por lo siguiente.
+  - **El riesgo:** Galaxy se fijaba por número de versión, y quien controle el registro puede servir otro contenido con el mismo número. El SHA de un commit identifica el contenido, como el digest de las imágenes (D6) y el SHA de las actions. Importa porque esa colección va también en la imagen de Ansible, que recibe la contraseña de KeePassXC.
+  - **Si afectó a la plataforma:** no. La imagen en uso (`sha-d44657e`) se construyó el 2026-12-02, antes de esa fecha, y el 2026-12-29 el operador comprobó que el código Python de su colección es idéntico, por SHA-256, al del commit oficial de la 1.21.2. Las cinco construidas entre el 21 y el 25 de diciembre no están fijadas en ningún sitio: no se usan.
 - **Actualizaciones:** a mano, como hasta ahora: subir versión es cambiar el SHA y el comentario, en un PR.
 - **Descartado:**
   - **El paquete `ansible` de PyPI:** trae unas 90 colecciones para usar un módulo.
