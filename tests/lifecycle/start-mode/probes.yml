@@ -1,0 +1,31 @@
+---
+# Installs the probes, one container for each accepted combination (cases.yml), through the
+# same roles as every container of the platform. Only for tests: run.py calls it.
+- name: Install the probes
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../../../playbooks/group_vars/all/images.yml
+  vars:
+    probe_version: "1"
+    probe_network: "1"
+    # A time that is not coming soon.
+    probe_schedule: "*-02-29 04:00:00"
+    probe_modes: {}
+    probe_all:
+      - {name: service-always, kind: service, mode: always}
+      - {name: service-on-demand, kind: service, mode: on_demand}
+      - {name: task-on-demand, kind: task, mode: on_demand}
+      - {name: task-schedule, kind: task, mode: on_demand, schedule: "{{ probe_schedule }}"}
+    probe_only: "{{ probe_all | map(attribute='name') | list }}"
+  tasks:
+    - name: Read the service user
+      ansible.builtin.include_role:
+        name: service_user
+
+    - name: Install each probe
+      ansible.builtin.include_tasks: probe.yml
+      loop: "{{ probe_all | selectattr('name', 'in', probe_only) | list }}"
+      loop_control:
+        loop_var: probe_item
+        label: "{{ probe_item.name }}"

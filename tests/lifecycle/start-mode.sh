@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# start_mode of an instance (R72, docs/services/README.md, section 7), on the runner, with an
+# start_mode of an instance of a real application (R72, docs/START_MODE.md), on the runner, with an
 # instance already deployed and running with the default, always. It leaves it as it was.
 # Usage: start-mode.sh <role> <instance> <container> <vars file of the job>
 set -euo pipefail
@@ -43,40 +43,40 @@ healthy() {
   fail "$1: $name is not healthy"
 }
 in_report() { # <text>: check says it of this container, and nothing of it is a problem
-  play -e "@$work/manual.yml" playbooks/check.yml >"$work/check.log" 2>&1
+  play -e "@$work/demand.yml" playbooks/check.yml >"$work/check.log" 2>&1
   grep -q "$name: .*$1" "$work/check.log" || fail "check does not say '$1': $(grep "$name" "$work/check.log" | head -3)"
   if grep -E "^[^:]*  - .*(${name#*-})" "$work/check.log"; then fail "check counts $name as a problem"; fi
 }
 
-change "$work/manual.yml" start_mode=manual
-change "$work/bigger.yml" start_mode=manual pids_limit=300
-change "$work/scheduled.yml" start_mode=scheduled
+change "$work/demand.yml" start_mode=on_demand
+change "$work/bigger.yml" start_mode=on_demand pids_limit=300
+change "$work/old.yml" start_mode=manual
 
-if play -e "@$work/scheduled.yml" "playbooks/$role.yml" --check >"$work/refusal.log" 2>&1; then
-  fail "start_mode: scheduled was accepted"
+if play -e "@$work/old.yml" "playbooks/$role.yml" --check >"$work/refusal.log" 2>&1; then
+  fail "start_mode: manual, its old name, was accepted"
 fi
-grep -q 'start_mode always or manual' "$work/refusal.log" || fail "scheduled refused for another reason: $(tail -5 "$work/refusal.log")"
+grep -q 'manual no longer exists. Write on_demand' "$work/refusal.log" || fail "manual refused for another reason: $(tail -5 "$work/refusal.log")"
 sudo test -e "$wants" || fail "with always, the machine does not start it: no $wants"
 
 "$as" systemctl --user stop "$service"
 stopped "after systemctl stop"
-play -e "@$work/manual.yml" "playbooks/$role.yml"
-stopped "after an apply with manual"
+play -e "@$work/demand.yml" "playbooks/$role.yml"
+stopped "after an apply with on_demand"
 if sudo grep -q '^\[Install\]' "$unit"; then fail "$unit still has [Install]"; fi
 if sudo test -e "$wants"; then fail "the machine would still start it: $wants"; fi
-play -e "@$work/manual.yml" "playbooks/$role.yml" >"$work/second.log"
-no_changes "$work/second.log" "the second apply with manual"
-stopped "after a second apply with manual"
-play -e "@$work/manual.yml" "playbooks/$role.yml" --check >"$work/plan.log"
-no_changes "$work/plan.log" "the plan with manual"
-in_report 'PARADO A PROP'
+play -e "@$work/demand.yml" "playbooks/$role.yml" >"$work/second.log"
+no_changes "$work/second.log" "the second apply with on_demand"
+stopped "after a second apply with on_demand"
+play -e "@$work/demand.yml" "playbooks/$role.yml" --check >"$work/plan.log"
+no_changes "$work/plan.log" "the plan with on_demand"
+in_report 'parado, sin error\. start_mode: on_demand'
 echo "ok: stopped stays stopped"
 
 "$as" systemctl --user start "$service"
 healthy "started by hand"
-in_report 'en marcha, .*Arranque: manual'
+in_report 'en marcha, .*start_mode: on_demand'
 before=$(started)
-play -e "@$work/manual.yml" "playbooks/$role.yml" >"$work/same.log"
+play -e "@$work/demand.yml" "playbooks/$role.yml" >"$work/same.log"
 no_changes "$work/same.log" "an apply with it running"
 [[ $(started) == "$before" ]] || fail "an apply without changes restarted it"
 play -e "@$work/bigger.yml" "playbooks/$role.yml"

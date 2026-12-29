@@ -16,7 +16,7 @@
 # A push to main and a manual run ("Run workflow") run every job.
 # Patterns: shell-style, and * also crosses /: roles/pgadmin/* is the whole role.
 
-jobs: [base, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent, litellm]
+jobs: [base, start-mode, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent, litellm]
 
 # The paths of "on: push" in lifecycle.yml, with ** written *.
 watched:
@@ -54,7 +54,8 @@ images:
   postgres_image: [postgres, firefly, pgadmin, firefly_importer, backup, backup-copy]
   # The postgres role includes the backup role, which names restic_image: every job that
   # deploys PostgreSQL. Careful rather than fine (the unit test asks for it).
-  restic_image: [postgres, firefly, pgadmin, firefly_importer, backup, backup-copy]
+  # The probes of start-mode run from it too: a small image with a shell.
+  restic_image: [start-mode, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy]
   rest_server_image: [backup-copy]
   firefly_image: [firefly, firefly_importer]
   pgadmin_image: [pgadmin]
@@ -85,8 +86,8 @@ rules:
 
   # Every job but base installs Quadlet units with it, the observability store too.
   - name: Installing Quadlet units
-    paths: [roles/quadlet_deploy/*]
-    jobs: [postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent, litellm]
+    paths: [roles/quadlet_deploy/*, roles/start_mode/*]
+    jobs: [start-mode, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent, litellm]
 
   # LiteLLM needs its secrets, and no PostgreSQL.
   - name: Secrets of the applications
@@ -108,6 +109,15 @@ rules:
   - name: Start mode of an instance (R72)
     paths: [tests/lifecycle/start-mode.sh]
     jobs: [pgadmin, litellm]
+
+  # Every case of docs/START_MODE.md, with probes, and what check says of them.
+  - name: Start mode, every case (R72)
+    paths:
+      - tests/lifecycle/start-mode/*
+      - roles/user_units/*
+      - playbooks/check.yml
+      - playbooks/files/machine-report.py
+    jobs: [start-mode]
 
   - name: Networks of the pairs
     paths: [docs/NETWORK.md]

@@ -1,0 +1,105 @@
+---
+# The source of truth of who starts each container and what happens to it (R72). The rule
+# itself is plugins/filter/start_mode.py. This file is used three times:
+#   - tests/unit/test_start_mode.py: that no case is missing, and that the rule accepts and
+#     refuses what "modes" says.
+#   - tests/lifecycle/start-mode/run.py: every case of "events" and "changes", on a machine
+#     with the real systemd and Podman (job start-mode of lifecycle).
+#   - docs/START_MODE.md: its tables come from here (scripts/start-mode-doc.py).
+#
+# Do not change a result so that a test passes. If the behaviour is not the one written here,
+# the code is wrong. If a new case appears, stop and agree it with the operator first.
+
+# Every combination: is it accepted? The key of the accepted ones names a column of "events".
+modes:
+  - {kind: service, mode: always, schedule: false, column: service_always, text: Siempre en marcha}
+  - {kind: service, mode: on_demand, schedule: false, column: service_on_demand, text: Cuando tú lo arranques}
+  - {kind: service, mode: always, schedule: true, column: null, text: "Error: lo que está siempre en marcha no tiene hora de arrancar"}
+  - {kind: service, mode: on_demand, schedule: true, column: null, text: "Error: nadie lo pararía"}
+  - {kind: task, mode: always, schedule: false, column: null, text: "Error: una tarea termina, no puede estar siempre en marcha"}
+  - {kind: task, mode: on_demand, schedule: false, column: task_on_demand, text: Cuando tú la lances}
+  - {kind: task, mode: always, schedule: true, column: null, text: "Error: una tarea termina, no puede estar siempre en marcha"}
+  - {kind: task, mode: on_demand, schedule: true, column: task_schedule, text: A su hora, y cuando tú la lances}
+
+# What each word of the tables means. "running" is the only one that promises that nothing
+# touched it: the same process goes on.
+results:
+  running: Sigue en marcha, sin tocarla
+  started: Arranca
+  restarted: Se reinicia
+  stopped: Parada, sin error
+  failed: Parada, con error
+  none: No aplica
+
+# The states a container can be in before something happens. running: a service that is up, or
+# a task that is working. stopped: stopped by you, ended well or never started. failed: systemd
+# gave up.
+states: {running: En marcha, stopped: "Parada, sin error", failed: "Parada, con error"}
+
+# The order of the four results of each case below: the accepted combinations.
+columns: [service_always, service_on_demand, task_on_demand, task_schedule]
+
+# What can happen, and for each state the container was in, the four results. A state that is
+# not here cannot happen (what is stopped cannot fail) or is the same case as another one:
+# tests/unit/test_start_mode.py has the list, and fails when one is missing.
+events:
+  - event: boot
+    text: La máquina se enciende o se reinicia
+    running: [started, stopped, stopped, stopped]
+    stopped: [started, stopped, stopped, stopped]
+    failed: [started, stopped, stopped, stopped]
+  - event: boot_late
+    text: "La máquina se enciende, y su hora pasó mientras estaba apagada"
+    stopped: [started, stopped, stopped, started]
+  - event: operator_start
+    text: Tú la arrancas
+    running: [running, running, running, running]
+    stopped: [started, started, started, started]
+    failed: [started, started, started, started]
+  - event: operator_stop
+    text: Tú la paras
+    running: [stopped, stopped, stopped, stopped]
+  - event: ends_well
+    text: "Termina sola, sin error"
+    running: [stopped, stopped, stopped, stopped]
+  - event: fails_once
+    text: Falla una vez
+    running: [restarted, restarted, failed, failed]
+  - event: fails_always
+    text: Falla una y otra vez
+    running: [failed, failed, failed, failed]
+  - event: timer
+    text: Llega su hora
+    running: [none, none, none, running]
+    stopped: [none, none, none, started]
+    failed: [none, none, none, started]
+  - event: timer_late
+    text: "Termina, y mientras trabajaba volvió a llegar su hora (la había lanzado su temporizador)"
+    running: [none, none, none, started]
+  - event: apply_same
+    text: Un apply sin cambios
+    running: [running, running, running, running]
+    stopped: [started, stopped, stopped, stopped]
+    failed: [started, failed, failed, failed]
+  - event: apply_changed
+    text: Un apply que cambia su unidad
+    running: [restarted, restarted, running, running]
+    stopped: [started, stopped, stopped, stopped]
+    failed: [started, failed, failed, failed]
+  - event: apply_network
+    text: "Un apply que rehace su red (con una tarea trabajando, se niega)"
+    running: [restarted, restarted, running, running]
+  - event: apply_unhealthy
+    text: "Tras un apply, no pasa su comprobación de salud"
+    running: [stopped, stopped, none, none]
+
+# A change of its start_mode or its schedule, once applied.
+changes:
+  - {change: to_on_demand, text: "De `always` a `on_demand`", was: running, result: restarted}
+  - {change: to_on_demand, text: "De `always` a `on_demand`", was: stopped, result: stopped}
+  - {change: to_always, text: "De `on_demand` a `always`", was: running, result: restarted}
+  - {change: to_always, text: "De `on_demand` a `always`", was: stopped, result: started}
+  - {change: schedule_passed, text: "Cambias `schedule` a una hora de hoy que ya pasó", was: stopped, result: stopped}
+  - {change: schedule_passed, text: "Cambias `schedule` a una hora de hoy que ya pasó", was: running, result: running}
+  - {change: schedule_removed, text: "Quitas `schedule`: ya solo la lanzas tú", was: stopped, result: stopped}
+  - {change: schedule_never, text: "Pones un `schedule` que no va a llegar nunca: el apply se niega", was: stopped, result: stopped}

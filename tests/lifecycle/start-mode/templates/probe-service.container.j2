@@ -1,0 +1,28 @@
+# A container for tests only (tests/lifecycle/start-mode): it stays running until told.
+[Unit]
+Description=Probe {{ probe.name }}
+# Fewer than systemd's 5 starts in 10 s, so that giving up takes seconds.
+StartLimitIntervalSec=10
+StartLimitBurst=3
+
+[Container]
+ContainerName={{ probe_unit }}
+Image={{ restic_image }}
+Label=infra.managed-by=infra-podman
+Label=infra.env={{ infra_env }}
+Label=infra.app=probe-{{ probe.name }}
+Label=probe.version={{ probe_version }}
+Network={{ probe_unit }}-net.network
+Volume={{ probe_home }}/{{ probe.name }}:/ctl:z
+PodmanArgs=--entrypoint=/bin/sh
+Exec=/ctl/probe.sh
+HealthCmd=test ! -e /ctl/sick
+HealthInterval=30s
+
+[Service]
+Restart=on-failure
+{% if probe.mode == 'always' %}
+
+[Install]
+WantedBy=default.target
+{% endif %}
