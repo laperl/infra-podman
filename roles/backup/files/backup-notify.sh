@@ -16,6 +16,11 @@ alert() {
     || echo "backup-notify: notify-send failed" >&2
 }
 
+# The service user writes the status files and this runs as the operator, so they are data
+# and never code: the shell's arithmetic, also inside [[ -ge ]], runs a $(...) it finds in
+# a value. Only plain numbers get there (a leading zero would be octal).
+is_number() { [[ $1 =~ ^(0|[1-9][0-9]{0,11})$ ]]; }
+
 if [[ ! -d $status_dir ]]; then
   alert "No existe $status_dir: el backup no está instalado. Aplica el playbook backup."
   exit 0
@@ -45,6 +50,14 @@ for file in "${files[@]}"; do
   since_epoch=$(sed -n 's/^since_epoch=//p' "$file")
   warning=$(sed -n 's/^warning=//p' "$file")
   limit=$(sed -n 's/^max_age_hours=//p' "$file")
+  bad=""
+  for name in last_ok_epoch since_epoch limit; do
+    [[ -z ${!name} ]] || is_number "${!name}" || bad=${name/limit/max_age_hours}
+  done
+  if [[ -n $bad ]]; then
+    alert "$unit: su fichero de estado no es válido ($bad no es un número). Míralo: cat -v $file"
+    continue
+  fi
   limit=${limit:-$max_age_hours}
   # Never a good copy yet: count from when the status was first written, if known.
   reference=${last_ok_epoch:-$since_epoch}
