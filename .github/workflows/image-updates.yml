@@ -1,5 +1,6 @@
 ---
-# Weekly check for new versions of the images in playbooks/group_vars/all/images.yml.
+# Weekly check for new versions of the images in playbooks/group_vars/all/images.yml and of
+# the Ansible collections in requirements.yml (R73).
 # It FAILS when there is one, so GitHub e-mails the operator (Settings → Notifications →
 # Actions). Read only: the update itself is a PR that changes the digest (D6; automatic
 # PRs are postponed, SPEC 7.2).
@@ -36,3 +37,8 @@ jobs:
 
       - name: New versions of the images (fails if there is one)
         run: scripts/image-updates.sh
+
+      # Also when an image has an update: one e-mail for everything there is.
+      - name: New versions of the Ansible collections (fails if there is one)
+        if: ${{ !cancelled() }}
+        run: scripts/collection-updates.sh

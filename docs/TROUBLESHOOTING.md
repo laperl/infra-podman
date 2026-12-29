@@ -125,6 +125,7 @@ Los mensajes que empiezan por «La copia de … ha fallado» salen en el aviso d
 | `ERROR: the repository exists but cannot be opened (wrong password?)` (en los logs) | El secreto `prod-backup-restic-password` no es la clave con la que se creó el repositorio | **No borres nada.** Busca en el historial de esa entrada de KeePassXC la clave buena y pídeme cómo cambiarla |
 | `la última copia correcta es de …, hace más de 36 h. Comprueba el temporizador` | Hace más de un día y medio sin copia buena | `svc systemctl --user list-timers` y los logs de `prod-backup.service` |
 | `Todavía no se ha hecho ninguna copia (instalado hace … h)` | El backup está instalado pero no ha copiado nunca | `svc systemctl --user start prod-backup.service` y mira el resultado |
+| `… su fichero de estado no es válido (… no es un número). Míralo: cat -v …` | El fichero está dañado o alguien lo ha cambiado. Lo escribe `svc_runner`; el aviso no usa ese valor | Míralo con esa orden (`-v` enseña los caracteres ocultos). Si está a medias o vacío, bórralo y lanza una copia: `svc rm <fichero>` y `svc systemctl --user start prod-backup.service` (o `prod-backup-copy.service`). Si contiene una orden, **no lo borres**: alguien ha usado `svc_runner`; pide ayuda |
 | `No existe /var/lib/infra-podman/backup-status: el backup no está instalado.` | El aviso está instalado, pero el backup no | `./deploy.sh apply backup --limit laptop` |
 
 ## 7. Copia al servidor principal

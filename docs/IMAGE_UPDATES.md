@@ -123,3 +123,12 @@ Un canario es una **segunda instancia de la misma aplicación** que recibe la ve
 4. **Si el canario sale mal:** no haces el segundo PR. Vuelves el canario atrás (apartado 6) o esperas a la versión siguiente. Tu instancia de verdad no se ha enterado.
 
 `image-updates` avisa de las dos líneas por separado, así que cada versión nueva te llega dos veces hasta que las dos están al día.
+
+## 8. Las colecciones de Ansible
+
+El mismo workflow de los lunes mira también las colecciones de [`requirements.yml`](../requirements.yml), con `scripts/collection-updates.sh`: salen del repositorio de Git de cada una, fijadas por commit (R73 en [`DECISIONS.md`](DECISIONS.md)). Te llega el mismo correo en dos casos:
+
+- **«New version of …»:** hay una versión mayor. El aviso trae su commit. Lee sus notas de versión y pide el PR, que cambia el commit y `# track:` en `requirements.yml`. Llevarla a la imagen de Ansible (`execution-environment.yml`) es un cambio de esa imagen: lo apruebas tú antes.
+- **«The tag of … has MOVED»:** una versión ya publicada apunta a otro código. **No actualices nada:** mira antes en su repositorio por qué. Lo que tienes fijado no cambia, porque va por commit.
+
+Para mirarlo sin esperar al lunes, en tu copia del repo: `scripts/collection-updates.sh`.
