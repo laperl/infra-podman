@@ -122,7 +122,7 @@ tests/deploy/run.sh && tests/images/run.sh
 
 - `tests/unit/test_app_contract.py` falla si falta el contrato, su fila en `README.md`, la línea de `infra_apps` o si las unidades no cuadran con lo declarado: es lo que dice si la aplicación está bien añadida.
 - Lo que no hayas podido ejecutar (por ejemplo `lifecycle`, que necesita systemd), dilo: no lo des por probado.
-- **Sin acceso a Galaxy**, `ansible-lint` no instala sus colecciones: `pip install ansible` y `ansible-lint --offline`, que las encuentra en ese paquete. Son de otra versión que las de `requirements.yml`: dilo en el PR.
+- **Sin acceso a GitHub**, `ansible-lint` no instala su colección, que baja de su repositorio de Git (`requirements.yml`, R73): `pip install ansible` y `ansible-lint --offline`, que las encuentra en ese paquete. Son de otra versión que las de `requirements.yml`: dilo en el PR.
 - **Lo que necesitan en una máquina limpia:** `tests/quadlet/run.sh`, Podman 4.9 (su generador de Quadlet; en Ubuntu 24.04, `apt-get install podman`); `tests/deploy/run.sh`, `ssh-keygen` (`openssh-client`). Con el generador puedes comprobar además qué orden `podman run` sale de una unidad: `QUADLET_UNIT_DIRS=<carpeta> /usr/libexec/podman/quadlet -dryrun -user`.
 
 ## 5. Entregar

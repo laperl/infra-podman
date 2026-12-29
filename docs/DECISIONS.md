@@ -86,7 +86,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 
 ### R12. Solo software libre y gratuito
 
-- **Decisión:** todo lo que use la plataforma es software libre, oficial y gratuito. En Ansible se usa la versión comunitaria: ansible-core, ansible-navigator, ansible-builder y ansible-runner desde PyPI, y colecciones desde Ansible Galaxy. Nada de Red Hat Ansible Automation Platform, Automation Hub, imágenes de `registry.redhat.io` ni nada que pida suscripción.
+- **Decisión:** todo lo que use la plataforma es software libre, oficial y gratuito. En Ansible se usa la versión comunitaria: ansible-core, ansible-navigator, ansible-builder y ansible-runner desde PyPI, y las colecciones (de dónde se bajan lo cambia R73). Nada de Red Hat Ansible Automation Platform, Automation Hub, imágenes de `registry.redhat.io` ni nada que pida suscripción.
 - **Motivo:** decisión del operador. Las «imágenes de entorno de ejecución» (Execution Environments) son un formato abierto de la comunidad. La nuestra se construye sobre Fedora, no sobre las imágenes de pago de Red Hat.
 - **Aprobada por:** el operador.
 - **SPEC:** secciones 2 y 8.
@@ -791,3 +791,18 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - **Un paso nuevo en `lint.yml`:** el paso de tests unitarios ya lo recoge.
 - **Aprobada por:** el operador, el 2026-12-25.
 - **SPEC:** 8.
+
+## 2026-12-29
+
+### R73. Las colecciones de Ansible, de su repositorio de Git y fijadas por commit, no de Galaxy (cambia R12)
+
+- **Decisión:** `requirements.yml` baja `containers.podman` de su repositorio oficial de GitHub, fijada por el SHA del commit de su versión. `ansible.posix` se quita: nada del repo la usa.
+- **Alcance:** solo el job `lint`. La imagen de Ansible (`execution-environment.yml`) sigue como estaba; el mismo cambio en ella se propone aparte y lo aprueba el operador.
+- **Motivo:** Ansible Galaxy está cerrada desde el 2026-12-26 por un incidente de seguridad que confirmó su equipo ([aviso oficial](https://forum.ansible.com/t/galaxy-ansible-com-currently-down/47041)). Quien lo descubrió lo sitúa desde el 2026-12-07; nadie ha dicho que se alterase ninguna colección. Además de dejar el CI en rojo, enseña el fallo de fondo: Galaxy se fijaba por número de versión, y quien controle el registro puede servir otro contenido con el mismo número. El SHA de un commit identifica el contenido, como el digest de las imágenes (D6) y el SHA de las actions.
+- **La imagen en uso:** es de la rama `chore/ansible-core-2.22` (`sha-d44657e`), construida el 2026-12-02, antes de esa fecha. Las cinco construidas entre el 21 y el 25 de diciembre no están fijadas en ningún sitio: no se usan.
+- **Actualizaciones:** a mano, como hasta ahora: subir versión es cambiar el SHA y el comentario, en un PR.
+- **Descartado:**
+  - **El paquete `ansible` de PyPI:** trae unas 90 colecciones para usar un módulo.
+  - **Esperar a que vuelva Galaxy:** no hay fecha, y no arregla el fallo de fondo.
+- **Aprobada por:** el operador, el 2026-12-29.
+- **SPEC:** 2.

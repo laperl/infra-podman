@@ -1,9 +1,8 @@
 ---
-# Collections used by the playbooks, the same versions as execution-environment.yml (keep
-# both in sync). Only for linting: ansible-lint installs them from Galaxy in CI. Deploys
-# use the collections inside the Ansible image.
+# Collections for ansible-lint, from their own Git repository and pinned by commit, not from
+# Galaxy (R73). The same version as execution-environment.yml (keep both in sync). Only for
+# linting: deploys use the collections inside the Ansible image.
 collections:
-  - name: containers.podman
-    version: "1.21.2"
-  - name: ansible.posix
-    version: "2.2.2"
+  - name: https://github.com/containers/ansible-podman-collections.git
+    type: git
+    version: ce4ffb26664ff016927abe6e1afa2f7aa1957d2d  # 1.21.2
