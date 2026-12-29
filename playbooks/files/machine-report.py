@@ -91,12 +91,13 @@ def read_quadlet(text: str) -> dict:
     return {"start_mode": "always" if starts else "on_demand", "task": task}
 
 
-def read_units(folder: str) -> dict:
-    """What each .container file of the folder says, by the name of its container."""
+def read_units(quadlets: str, units: str) -> dict:
+    """What each .container file says, and each plain .service (a task that is not a container),
+    by its name."""
     found = {}
-    for path in sorted(glob.glob(os.path.join(folder, "*.container"))):
+    for path in sorted(glob.glob(os.path.join(quadlets, "*.container")) + glob.glob(os.path.join(units, "*.service"))):
         with open(path, encoding="utf-8") as handle:
-            found[os.path.basename(path)[: -len(".container")]] = read_quadlet(handle.read())
+            found[os.path.basename(path).rpartition(".")[0]] = read_quadlet(handle.read())
     return found
 
 
@@ -157,7 +158,7 @@ def collect() -> dict:
         "network_stack": run("podman", "info", "--format", "{{.Host.NetworkBackendInfo.Version}}").strip(),
         "timers": {timer: unit_properties(timer) for timer in timers},
         "services": {service: unit_properties(service) for service in services},
-        "units": read_units(quadlets),
+        "units": read_units(quadlets, units),
         "unhealthy": stopped_unhealthy(os.path.join(home, ".local/state/infra-podman/unhealthy")),
         "backup_items": read_lines(os.path.join(backup, "backup.conf")) + [
             line for path in sorted(glob.glob(os.path.join(backup, "backup.d", "*.conf")))
@@ -347,7 +348,7 @@ def report(data: dict, host: str, env: str, declared: list[str], secrets: list[s
         if unit.get("task") and name not in timed:
             state = (data["services"].get(f"{name}.service") or {}).get("ActiveState", "?")
             lines.append(f"  {name}: tarea sin horario, {'en marcha' if state in ('active', 'activating') else 'parada'}. "
-                         f"Se lanza con: svc systemctl --user start {name}.service")
+                         f"Solo se ejecuta si la lanzas tú, con: svc systemctl --user start {name}.service")
     if not data["timers"] and not any(unit.get("task") for unit in units.values()):
         lines.append("  ninguna")
 

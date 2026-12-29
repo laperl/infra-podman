@@ -62,6 +62,11 @@ infra_secrets:
 # 80 % (R44). Here because both ends use it.
 backup_server_max_size_gb: 30
 
+# When the backup runs, and its copy to the backup server (docs/START_MODE.md, section 5). The
+# hour is only here: without it, that task runs only when you start it.
+backup_schedule: "*-*-* 13:00:00"       # every day at 13:00
+backup_copy_schedule: "*-*-* *:30:00"   # every hour, at minute 30
+
 # Never forward the operator's SSH agent to a server: any process there (an AI included)
 # could use the operator's keys, the signing key among them (D14, R17). On the command line
 # this wins over whatever ~/.ssh/config says.

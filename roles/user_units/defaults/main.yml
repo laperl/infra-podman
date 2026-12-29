@@ -13,6 +13,11 @@ user_units_files: []
 # above.
 user_units_timer: ""
 
+# Its hour: the OnCalendar= of the timer, as the inventory says it (R72, docs/START_MODE.md).
+# Always given to install. Empty: no timer, and the one of an earlier apply is removed; the
+# task stays installed and runs only when the operator starts it.
+# user_units_schedule: "{{ myapp_schedule }}"
+
 # present: install the files, reload systemd when one changed, enable and start the timer.
 # absent: stop and disable the timer and remove the files. No data is touched.
 user_units_state: present

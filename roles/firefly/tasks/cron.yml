@@ -1,7 +1,7 @@
 ---
-# Included by main.yml: Firefly's daily scheduled tasks, a plain systemd timer of the
-# service user (not a container: it runs inside Firefly's). Same pattern as the backup timer.
-- name: Install the service and the timer, enable and start the timer
+# Included by main.yml: Firefly's own tasks, a plain systemd service of the service user (not
+# a container: it runs inside Firefly's) and, with tasks_schedule, its timer.
+- name: Install the service and its timer, or only the service without a schedule
   ansible.builtin.include_role:
     name: user_units
   vars:
@@ -11,3 +11,4 @@
       - template: firefly-cron.timer.j2
         name: "{{ firefly_cron_name }}.timer"
     user_units_timer: "{{ firefly_cron_name }}.timer"
+    user_units_schedule: "{{ firefly_tasks_schedule }}"

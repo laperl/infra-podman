@@ -1,13 +1,24 @@
 ---
 # Daily local backup of one machine (SPEC 4.11). See defaults/main.yml.
 
+# Their hours are now written whole, like those of every other task (R72). Refused, and not
+# ignored: ignored, the backups would stop running on their own.
+- name: Refuse the old names of the schedules
+  ansible.builtin.assert:
+    that: backup_time is not defined and backup_copy_minute is not defined
+    fail_msg: >-
+      backup_time and backup_copy_minute no longer exist. Write instead, in the same file,
+      backup_schedule: "*-*-* {{ backup_time | default('13:00') }}:00" and
+      backup_copy_schedule: "*-*-* *:{{ '%02d' | format(backup_copy_minute | default(30) | int) }}:00".
+      Nothing has been changed (docs/START_MODE.md).
+    quiet: true
+
 - name: Check the backup settings
   ansible.builtin.assert:
     that:
       - backup_state in ['present', 'absent']
       - restic_image is match('^[^ ]+@sha256:[0-9a-f]{64}$')
       - infra_site is defined and infra_site is match('^[a-z][a-z0-9-]{1,30}$')
-      - backup_time is match('^([01][0-9]|2[0-3]):[0-5][0-9]$')
       - backup_keep_daily | int > 0
       - backup_keep_monthly | int > 0
       - backup_keep_yearly | int > 0
@@ -16,17 +27,15 @@
       - not backup_copy_egress | bool or (backup_remote_host is not search('/')
         and [backup_remote_host] | egress_problems | length == 0)
       - backup_remote_max_size_gb | float > 0
-      - backup_copy_minute | int >= 0 and backup_copy_minute | int <= 59
     fail_msg: >-
       restic_image pinned by digest (D6), infra_site declared in the data repository (R42),
-      backup_time as HH:MM, positive retention values (R28) and, for the copy to the backup
+      positive retention values (R28) and, for the copy to the backup
       server (R44), backup_remote_url as http://<IP>:<port> with no path (the IP of the
       server, for example its Tailscale one, `tailscale ip -4` there: not its name, because
       the copy container reaches only that address and has no DNS, R59
       {{ ('(' ~ [backup_remote_host] | egress_problems | join('; ') ~ ')') if backup_copy_egress | bool and [backup_remote_host] | egress_problems else '' }}),
       backup_remote_network empty or container:{{ infra_env }}-backup-server, only when that server runs on
-      this same machine (then a name is fine; docs/NETWORK.md, section 8), a size limit above 0 and
-      backup_copy_minute between 0 and 59.
+      this same machine (then a name is fine; docs/NETWORK.md, section 8), and a size limit above 0.
     quiet: true
 
 # Before anything is written (R72, docs/START_MODE.md).

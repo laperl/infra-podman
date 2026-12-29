@@ -1,0 +1,11 @@
+---
+# What user_units_state and user_units_schedule mean, file by file. Derived; do not override.
+user_units_timed: "{{ user_units_state == 'present' and user_units_schedule | length > 0 }}"
+user_units_to_install: >-
+  {{ [] if user_units_state == 'absent'
+     else user_units_files if user_units_timed
+     else user_units_files | rejectattr('name', 'equalto', user_units_timer) | list }}
+user_units_to_remove: >-
+  {{ user_units_files if user_units_state == 'absent'
+     else [] if user_units_timed
+     else user_units_files | selectattr('name', 'equalto', user_units_timer) | list }}

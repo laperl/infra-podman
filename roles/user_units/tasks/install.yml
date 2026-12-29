@@ -1,5 +1,5 @@
 ---
-# Included by main.yml when user_units_state is present.
+# Included by main.yml when there is something to install (vars/main.yml).
 - name: Create the systemd directory of the service user
   ansible.builtin.file:
     path: "{{ user_units_dir }}"
@@ -13,7 +13,7 @@
     src: "{{ user_units_templates }}/{{ item.template }}"
     dest: "{{ user_units_dir }}/{{ item.name }}"
     mode: "0644"
-  loop: "{{ user_units_files }}"
+  loop: "{{ user_units_to_install }}"
   loop_control:
     label: "{{ item.name }}"
   become: true
@@ -68,4 +68,4 @@
   environment: "{{ service_user_env }}"
   become: true
   become_user: "{{ service_user }}"
-  when: not (ansible_check_mode and user_units_installed is changed)
+  when: user_units_timed and not (ansible_check_mode and user_units_installed is changed)

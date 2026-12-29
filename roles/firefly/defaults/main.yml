@@ -22,7 +22,7 @@
 #             launcher opens and the one Firefly gives in its links (APP_URL)
 #   image:    the variable of playbooks/group_vars/all/images.yml with its image (default
 #             firefly_image; for example firefly_canary_image for a canary)
-#   language, timezone, log_level, memory, cpus, pids_limit, start_timeout, cron_time:
+#   language, timezone, log_level, memory, cpus, pids_limit, start_timeout, tasks_schedule:
 #             as the defaults below
 #   backup:   what the daily backup of the machine copies of this instance, besides its
 #             database: a list of names, of [uploads] (the volume of attachments). Default
@@ -95,12 +95,11 @@ firefly_cpus: "{{ firefly_item.cpus | default('1') }}"
 firefly_pids_limit: "{{ firefly_item.pids_limit | default(200) }}"
 # How long the start may wait for PostgreSQL to be healthy (SPEC 4.3): TimeoutStartSec.
 firefly_start_timeout: "{{ firefly_item.start_timeout | default(300) }}"
-# Daily run of Firefly's own scheduled tasks (recurring transactions, automatic budgets,
-# bill warnings): php artisan firefly-iii:cron, at this time (HH:MM). Persistent: if the
-# machine was off, it runs when it starts again.
-firefly_cron_time: "{{ firefly_item.cron_time | default('05:30') }}"
-# The same, as its timer says it (OnCalendar=).
-firefly_cron_schedule: "*-*-* {{ firefly_cron_time }}:00"
+# When Firefly's own tasks run (recurring transactions, automatic budgets, bill warnings), as
+# systemd writes it (OnCalendar=): "*-*-* 05:30:00" is every day at 05:30, as Firefly asks. The
+# hour is the operator's. Empty: no timer, they run only when he starts them (R72,
+# docs/START_MODE.md). Persistent: if the machine was off, they run when it starts again.
+firefly_tasks_schedule: "{{ firefly_item.tasks_schedule | default('') }}"
 # Launcher in the operator's menu (R47).
 firefly_launcher: "{{ firefly_item.launcher | default(true) }}"
 firefly_launcher_name: "{{ firefly_item.launcher_name | default('Firefly III (' ~ firefly_instance ~ ')') }}"

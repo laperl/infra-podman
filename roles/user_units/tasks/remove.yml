@@ -1,6 +1,6 @@
 ---
-# Included by main.yml when user_units_state is absent. Nothing to do when the timer was
-# never installed.
+# Included by main.yml when user_units_state is absent, or when the task has no schedule and
+# only its timer goes (vars/main.yml). Nothing to do when the timer was never installed.
 - name: Find the timer
   ansible.builtin.stat:
     path: "{{ user_units_dir }}/{{ user_units_timer }}"
@@ -33,7 +33,7 @@
   ansible.builtin.file:
     path: "{{ user_units_dir }}/{{ item.name }}"
     state: absent
-  loop: "{{ user_units_files }}"
+  loop: "{{ user_units_to_remove }}"
   loop_control:
     label: "{{ item.name }}"
   become: true
