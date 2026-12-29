@@ -152,3 +152,12 @@
     group: root
     mode: "0755"
     validate: /usr/bin/bash -n %s
+
+# It needs svc and python3, which Ansible needs here too. It only reads (see its header).
+- name: Install svc-show, which lists the containers deployed on this machine
+  ansible.builtin.copy:
+    src: svc-show.py
+    dest: /usr/local/bin/svc-show
+    owner: root
+    group: root
+    mode: "0755"

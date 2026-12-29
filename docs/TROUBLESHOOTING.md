@@ -14,7 +14,7 @@ Qué hacer cuando algo falla, ordenado por pieza. Busca el mensaje que ves (Ctrl
 | Los últimos despliegues, también los rechazados | `tail -5 ~/.local/state/infra-podman/deploy.log` |
 | El estado de las copias | `cat /var/lib/infra-podman/backup-status/*.status` |
 | Los logs de un servicio | `sudo journalctl _SYSTEMD_USER_UNIT=prod-<servicio>.service -n 50` |
-| Qué corre y qué espera a su temporizador | `svc podman ps` y `svc systemctl --user list-timers` |
+| Qué corre, qué está parado y qué espera a su temporizador | `svc-show` y `svc systemctl --user list-timers` |
 | Si todo está sano | [`OPERATIONS.md`](OPERATIONS.md), apartado 4 |
 
 ## 1. `deploy.sh`, KeePassXC y la conexión

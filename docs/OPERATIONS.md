@@ -34,12 +34,15 @@ En el portátil:
 
 <!-- test: deployed -->
 ```bash
+svc-show                               # todos, en marcha o no: cómo están, desde cuándo y cómo se arrancan
 svc podman ps                          # los que corren siempre
 svc systemctl --user list-timers       # los que duermen: cuándo despiertan (NEXT) y la última vez (LAST)
 sudo ls ~svc_runner/.config/containers/systemd/ ~svc_runner/.config/systemd/user/   # todo lo desplegado
 ```
 
-En el servidor principal, la primera orden muestra `prod-backup-server`, `prod-obs-metrics` y `prod-obs-logs`.
+**`svc-show`** lista solo lo que ha desplegado Ansible (los contenedores con la etiqueta `infra.managed-by=infra-podman`). Si hay algo más bajo `svc_runner`, lo avisa al final. La columna `ARRANQUE` dice quién lo pone en marcha: `always`, la máquina al encender; `manual`, tú; `scheduled`, un temporizador. En mayúsculas, lo que hay que mirar. Solo lee, y mira solo esa máquina: para comparar con tu inventario, `./deploy.sh plan check`. Desde Podman 5.6 también tienes `svc podman quadlet list`, que añade las redes y los volúmenes pero no dice quién arranca cada cosa. En el servidor principal, con Podman 4.9, no existe.
+
+En el servidor principal, `svc podman ps` muestra `prod-backup-server`, `prod-obs-metrics` y `prod-obs-logs`.
 
 Firefly, en el portátil. Cada instancia (por ejemplo `casa` o `canary`, [`services/README.md`](services/README.md)) tiene su contenedor, su temporizador y su puerto; cambia `<instancia>` por la suya:
 
