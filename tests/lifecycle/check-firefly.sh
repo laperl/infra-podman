@@ -20,6 +20,8 @@
 #   no-pair    that line removed: the network and its unit are gone, and so is the path
 #   user       the first user, through the registration page, as the operator does it
 #   cron       the scheduled tasks run inside the container, from their service
+#   no-timer   an instance without tasks_schedule: its tasks are installed, without a timer,
+#              and the check playbook says so (the third word: its output)
 #   launcher   the operator's .desktop file is valid and opens 127.0.0.1:<its port>
 #   wait       with PostgreSQL unhealthy it does not start, within its timeout (SPEC 4.3)
 #   marker     write | read (the third word): a file in its volume and its migrations count
@@ -265,6 +267,12 @@ case $step in
     "$as" systemctl --user start "$name-cron.service" || fail "the scheduled tasks failed: $(sudo journalctl \
       _SYSTEMD_USER_UNIT="$name-cron.service" --since "$since" --no-pager -o cat | grep -v 'health_status' | tail -15)"
     [[ $("$as" systemctl --user show -p Result --value "$name-cron.service") == success ]] || fail "the scheduled tasks did not end well"
+    ;;
+  no-timer)
+    home=$(getent passwd svc_runner | cut -d: -f6)
+    "$as" systemctl --user cat "$name-cron.service" >/dev/null || fail "$name-cron.service is not installed"
+    if sudo test -e "$home/.config/systemd/user/$name-cron.timer"; then fail "there is a timer without tasks_schedule"; fi
+    grep -qF "$name-cron: tarea sin horario, parada" "$3" || fail "check does not say that it has no schedule"
     ;;
   launcher)
     [[ -f $launcher ]] || fail "no launcher at $launcher"

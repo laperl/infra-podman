@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import itertools
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -174,6 +175,25 @@ class EveryRole(unittest.TestCase):
                 self.assertEqual(template.render({f"{role}_start_mode": "always"}), "\n[Install]\nWantedBy=default.target\n")
                 self.assertEqual(template.render({f"{role}_start_mode": "on_demand"}), "")
 
+    def test_no_role_brings_an_hour(self) -> None:
+        # The hour is the operator's, in his inventory. Without one there is no timer.
+        timers = [path for path in sorted(ROLES.glob("*/templates/*.timer.j2"))
+                  if path.name.replace(".timer.", ".service.") not in OUTSIDE]
+        self.assertTrue(timers)
+        for path in timers:
+            with self.subTest(timer=path.name):
+                text, role = path.read_text(encoding="utf-8"), path.parts[-3]
+                hours = re.findall(r"^On[A-Za-z]+=(.*)$", text, flags=re.M)
+                self.assertEqual(len(hours), 1)
+                name = re.fullmatch(r"\{\{ (\w+_schedule) \}\}", hours[0])
+                self.assertIsNotNone(name, f"{hours[0]!r} is not a variable of the inventory")
+                default = yaml.safe_load((ROLES / role / "defaults/main.yml").read_text(encoding="utf-8"))[name[1]]
+                self.assertRegex(default, rf"^$|^\{{\{{ {role}_item\.\w+ \| default\(''\) \}}\}}$")
+                calls = [task["vars"] for file in sorted((ROLES / role / "tasks").glob("*.yml"))
+                         for task in yaml.safe_load(file.read_text(encoding="utf-8")) or []
+                         if (task.get("ansible.builtin.include_role") or {}).get("name") == "user_units"]
+                self.assertIn(hours[0], [call.get("user_units_schedule") for call in calls])
+
     def test_the_default_of_an_instance_is_always(self) -> None:
         for role in ("litellm", "pgadmin"):
             with self.subTest(role=role):
@@ -254,6 +274,16 @@ class Report(unittest.TestCase):
         self.assertEqual(report(units={CASA: ON_DEMAND, **task},
                                 services={f"{CASA}.service": STOPPED, "prod-x.service": FAILED})[1],
                          ["prod-x.service no está en marcha (failed)"])
+
+    def test_a_task_that_is_not_a_container_and_has_no_schedule(self) -> None:
+        with tempfile.TemporaryDirectory() as quadlets, tempfile.TemporaryDirectory() as folder:
+            Path(quadlets, f"{CASA}.container").write_text(SERVICE, encoding="utf-8")
+            Path(folder, "prod-ff-casa-cron.service").write_text(TASK, encoding="utf-8")
+            units = machine_report.read_units(quadlets, folder)
+        self.assertEqual(units, {CASA: ON_DEMAND, "prod-ff-casa-cron": {"start_mode": "on_demand", "task": True}})
+        text, problems = report(units=units, services={f"{CASA}.service": STOPPED, "prod-ff-casa-cron.service": STOPPED})
+        self.assertEqual(problems, [])
+        self.assertIn("prod-ff-casa-cron: tarea sin horario, parada. Solo se ejecuta si la lanzas tú", text)
 
     def test_a_timer_that_will_not_come_again_is_a_problem(self) -> None:
         text, problems = report(STOPPED, ON_DEMAND, timers={"prod-x.timer": {"ActiveState": "active", "SubState": "elapsed"}})

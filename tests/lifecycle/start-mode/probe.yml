@@ -33,7 +33,7 @@
     name: user_units
   vars:
     user_units_templates: "{{ playbook_dir }}/templates"
-    user_units_state: "{{ 'present' if probe.schedule | length > 0 else 'absent' }}"
     user_units_files: [{template: probe.timer.j2, name: "{{ probe_unit }}.timer"}]
     user_units_timer: "{{ probe_unit }}.timer"
+    user_units_schedule: "{{ probe.schedule }}"
   when: probe.schedule is defined

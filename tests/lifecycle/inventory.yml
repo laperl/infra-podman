@@ -37,6 +37,8 @@ all:
       vars:
         backup_data_repo: true   # the runner plays the laptop
         backup_notify: false     # no desktop session; tested in tests/backup/run.sh
+        backup_schedule: "*-*-* 13:00:00"
+        backup_copy_schedule: "*-*-* *:30:00"
     # Server for the copy of the backups (R44). The copy itself is switched on only in the
     # backup-copy job (copy-vars.yml), so the backup job keeps testing local copies alone.
     backup_servers:
@@ -98,6 +100,7 @@ all:
             pg_hba: [{instance: pg-main, database: ff_casa}]
             timezone: Europe/Madrid   # any valid zone; not UTC, to see it applied
             start_timeout: 60         # the wait test takes this long; the default is 300
+            tasks_schedule: "*-*-* 05:30:00"   # canary has none: its tasks only run by hand
           - name: canary
             networking: {inbound: {publish: ["127.0.0.1:17101:8080"]}, connects_to: [pg-main]}
             pg_hba: [{instance: pg-main, database: ff_canary}, {instance: pg-main, database: ff_casa}]
