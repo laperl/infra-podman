@@ -34,10 +34,10 @@ Con `prod`; en DEV, cambia `prod` por `dev`.
 
 | Pieza | Qué es | Cuándo | Dónde |
 | --- | --- | --- | --- |
-| `prod-backup.timer` | Lanza la copia diaria | Una vez al día (`backup_time`, por defecto 13:00). Si la máquina estaba apagada, al encender | Cada máquina con datos |
+| `prod-backup.timer` | Lanza la copia diaria | A la hora de `backup_schedule`; en los ejemplos, cada día a las 13:00. Si la máquina estaba apagada, al encender | Cada máquina con datos |
 | `prod-backup.service` | Preparación + contenedor de restic sin red | Lo lanza el temporizador, o tú a mano | Cada máquina con datos |
 | `prod-backup-repo` | **El volumen con las copias locales**, cifradas | — | Cada máquina con datos |
-| `prod-backup-copy.timer` y `.service` | Envía al servidor las copias que le falten | Cada hora (minuto 30). Solo si hay servidor configurado | Cada máquina con datos |
+| `prod-backup-copy.timer` y `.service` | Envía al servidor las copias que le falten | A la hora de `backup_copy_schedule`; en los ejemplos, cada hora en el minuto 30. Solo si hay servidor configurado | Cada máquina con datos |
 | `prod-backup-server.service` | El servidor de copias (rest-server de restic) | Siempre en marcha | La máquina que elijas |
 | `prod-backup-server-data` | El volumen con las copias recibidas | — | La del servidor |
 
@@ -113,7 +113,8 @@ En tu repo de datos, y después `./deploy.sh apply backup`:
 
 | Qué | Variable | Por defecto |
 | --- | --- | --- |
-| Hora de la copia diaria | `backup_time` | `"13:00"` |
+| Cuándo se hace la copia, como `"*-*-* 13:00:00"` ([`START_MODE.md`](START_MODE.md), apartado 5) | `backup_schedule` | vacío: solo cuando tú la lances |
+| Cuándo se envía al servidor, como `"*-*-* *:30:00"` | `backup_copy_schedule` | vacío: solo cuando tú lo lances |
 | Retención | `backup_keep_daily`, `backup_keep_monthly`, `backup_keep_yearly` | `7`, `12`, `5` |
 | Copiar también el repo de datos | `backup_data_repo` | `false` |
 | Aviso de escritorio si una copia falla o es vieja | `backup_notify` | `false` |

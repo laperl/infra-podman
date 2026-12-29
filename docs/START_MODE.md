@@ -135,6 +135,12 @@ pgadmin_instances:
 
 # Una pieza de la plataforma, en el inventario de su máquina o de su grupo
 obs_store_start_mode: on_demand
+
+# El horario de una tarea
+backup_schedule: "*-*-* 13:00:00"        # en group_vars/all.yml
+firefly_instances:
+  - name: casa
+    tasks_schedule: "*-*-* 05:30:00"     # en su instancia
 ```
 
 | Qué | Dónde se escribe | Hoy admite |
@@ -145,8 +151,24 @@ obs_store_start_mode: on_demand
 | Servidor de copias | `backup_server_start_mode` | `always`, `on_demand` |
 | Servidor de modelos falso, solo en DEV | `onlydev_model_server_start_mode` | `always`, `on_demand` |
 | Postgres, Firefly y su Data Importer | No se escribe: el `plan` lo rechaza | Solo `always`, hasta su PR ([`ROADMAP.md`](ROADMAP.md)) |
-| Copia diaria y su envío | No se escribe: su hora es `backup_time` y `backup_copy_minute` | Tareas con `schedule` |
-| Tareas diarias de Firefly | No se escribe: su hora es `cron_time` | Tarea con `schedule` |
+| Copia diaria y su envío | `backup_schedule` y `backup_copy_schedule` | Tareas: con horario, o sin él |
+| Tareas propias de Firefly | `tasks_schedule` en su instancia | Tarea: con horario, o sin él |
+
+**La hora está solo en tu inventario.** Ningún rol trae una, y el `.timer` lo escribe Ansible: no lo edites en la máquina.
+
+| Escribes | Qué pasa tras el `apply` |
+| --- | --- |
+| Un horario | Se lanza a su hora, y cuando tú quieras |
+| Nada, o `""` | No hay `.timer`: **solo la lanzas tú**. El `plan`, el `apply` y `check` lo dicen |
+
+El horario se escribe como `año-mes-día hora:minuto:segundo`, y `*` es «cualquiera» ([`systemd.time`](https://www.freedesktop.org/software/systemd/man/latest/systemd.time.html), «Calendar Events»):
+
+| Quieres | Escribes |
+| --- | --- |
+| Cada día a las 13:00 | `"*-*-* 13:00:00"` |
+| Cada hora, en el minuto 30 | `"*-*-* *:30:00"` |
+| De lunes a viernes a las 13:00 | `"Mon..Fri *-*-* 13:00:00"` |
+| Dos veces al día, a las 9:00 y a las 21:00 | `"*-*-* 09,21:00:00"` |
 
 Piensa antes de poner en `on_demand` algo que otra máquina necesita: el servidor de copias parado no recibe copias, y el almacén parado no recibe métricas ni logs.
 
@@ -176,7 +198,7 @@ flowchart LR
 | [`plugins/filter/start_mode.py`](../plugins/filter/start_mode.py) | **La regla**, en un solo sitio |
 | [`roles/start_mode`](../roles/start_mode/tasks/main.yml) | La pregunta antes de que el rol escriba nada, y pregunta a la máquina por el horario |
 | [`roles/quadlet_deploy`](../roles/quadlet_deploy/tasks/install.yml) | Arranca, reinicia o no toca cada contenedor. Con Quadlet no vale `systemctl enable`: solo arranca al encender la unidad que lleva `[Install]` |
-| [`roles/user_units`](../roles/user_units/tasks/install.yml) | El temporizador. Si cambia, borra lo que systemd recuerda de su última ejecución: si no, podría lanzar la tarea en ese momento |
+| [`roles/user_units`](../roles/user_units/tasks/install.yml) | El temporizador, o ninguno si no hay horario. Si cambia, borra lo que systemd recuerda de su última ejecución: si no, podría lanzar la tarea en ese momento |
 | [`machine-report.py`](../playbooks/files/machine-report.py) | Lo que dice `check`: lee el modo **de la máquina**, no el del inventario |
 | [`cases.yml`](../tests/lifecycle/start-mode/cases.yml) | Los casos |
 | [`test_start_mode.py`](../tests/unit/test_start_mode.py) | Que no falte ningún caso, que todo rol use la regla y que esta página diga lo mismo |

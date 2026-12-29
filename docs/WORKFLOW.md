@@ -175,7 +175,7 @@ Y después, desde tu copia del código, `plan` y `apply` como siempre (paso 6).
 | `secrets` | Solo con `./deploy.sh secrets`: crea en cada máquina los secretos que le faltan, leyéndolos de KeePassXC. Pide la contraseña maestra y la de sudo | Una cada vez, con `--limit` |
 | `postgres` | Las instancias de Postgres (`pg-main`). Necesita antes `base` y `secrets`. Si cambia la imagen, hace antes un backup y se para si falla | `laptop` (DEV: `vm`) |
 | `firefly` | Las instancias de Firefly III (`ff-<instancia>`). Necesita antes `base`, `secrets` y `postgres`, con su base y su usuario. Si cambia la imagen, hace antes un backup y se para si falla ([`services/INSTALL.md`](services/INSTALL.md)) | `laptop` (DEV: `vm`) |
-| `backup` | Backup diario local, a las 13:00, y el aviso de escritorio en el portátil. Con `backup_remote_url`, también la copia al servidor principal cada hora. Necesita antes `base` y `secrets` ([`SETUP.md`](SETUP.md), pasos 17 y 18) | `laptop` (DEV: `vm`) |
+| `backup` | Backup local, a la hora de `backup_schedule`, y el aviso de escritorio en el portátil. Con `backup_remote_url`, también la copia al servidor principal, a la hora de `backup_copy_schedule`. Necesita antes `base` y `secrets` ([`SETUP.md`](SETUP.md), pasos 17 y 18) | `laptop` (DEV: `vm`) |
 | `backup-server` | El servidor que guarda la copia de los backups, solo para añadir, y su puerto en Tailscale. Necesita antes `base` y `secrets` ([`SETUP.md`](SETUP.md), paso 18) | `servidor` (DEV: `vm`) |
 
 ## Cuando hay una imagen nueva

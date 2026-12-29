@@ -202,7 +202,7 @@ flowchart TD
 ```mermaid
 flowchart LR
   subgraph laptop["Portátil, usuario svc_runner"]
-    t1(["prod-backup.timer<br/>13:00"]) --> pre["1. backup-prepare.sh<br/>(en el portátil)"]
+    t1(["prod-backup.timer<br/>backup_schedule"]) --> pre["1. backup-prepare.sh<br/>(en el portátil)"]
     pg[("prod-pg-main")] -- "pg_dump y pg_dumpall<br/>por el socket, rol backup" --> pre
     dr["/var/lib/infra-podman/data-repo<br/>(lo deja deploy.sh)"] --> pre
     pre --> stg["carpeta temporal<br/>volcados sin cifrar"]
