@@ -55,6 +55,25 @@ notify "$((good + 37 * 3600))"
 check "a good backup older than 36 h notifies" 'grep -q "hace más de 36 h" "$notified"'
 check "the notification is critical and from infra-podman" 'grep -q -- "--app-name=infra-podman --urgency=critical Backup" "$notified"'
 
+# The status is written by the service user and read in the operator's session: a value that
+# is not a number must never reach the shell's arithmetic, which would run a $(...) in it.
+cp "$status" "$work/good.status"
+for name in last_ok_epoch since_epoch max_age_hours; do
+  sed -e "/^$name=/d" -e "$([[ $name == since_epoch ]] && echo '/^last_ok_epoch=/d')" "$work/good.status" >"$status"
+  printf '%s=now[$(touch %s)]\n' "$name" "$work/executed" >>"$status"
+  notify "$((good + 3600))"
+  check "$name with a command inside: it is not run" '[[ ! -e $work/executed ]]'
+  check "$name with a command inside: notifies which file to look at, without its content" \
+    'grep -q "dev-backup: .*$name.*$status" "$notified" && ! grep -q "touch" "$notified"'
+  rm -f "$work/executed"
+done
+sed 's/^last_ok_epoch=/&0/' "$work/good.status" >"$status"
+notify "$((good + 3600))"
+check "a number with a leading zero is not valid either" 'grep -q "last_ok_epoch no es un número" "$notified"'
+cp "$work/good.status" "$status"
+notify "$((good + 3600))"
+check "with its numbers back, it does not notify" '[[ ! -s $notified ]]'
+
 rm "$status"
 notify "$(($(date +%s) + 3600))"
 check "no backup yet, just installed: no notification" '[[ ! -s $notified ]]'
