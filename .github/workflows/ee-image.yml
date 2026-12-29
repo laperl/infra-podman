@@ -7,6 +7,9 @@ name: ee-image
 
 "on":
   push:
+    # Any branch, but not the tags: GitHub ignores the paths below for a tag, so each release
+    # built and published an image that nobody uses.
+    branches: ["**"]
     paths:
       - execution-environment.yml
       - plugins/**
