@@ -803,7 +803,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - **Cómo se vio aquí:** el job `lint` empezó a fallar con un 503. Eso solo pedía esperar; se cambia por lo siguiente.
   - **El riesgo:** Galaxy se fijaba por número de versión, y quien controle el registro puede servir otro contenido con el mismo número. El SHA de un commit identifica el contenido, como el digest de las imágenes (D6) y el SHA de las actions. Importa porque esa colección va también en la imagen de Ansible, que recibe la contraseña de KeePassXC.
   - **Si afectó a la plataforma:** no. La imagen en uso (`sha-d44657e`) se construyó el 2026-12-02, antes de esa fecha, y el 2026-12-29 el operador comprobó que el código Python de su colección es idéntico, por SHA-256, al del commit oficial de la 1.21.2. Las cinco construidas entre el 21 y el 25 de diciembre no están fijadas en ningún sitio: no se usan.
-- **Actualizaciones:** a mano, como hasta ahora: subir versión es cambiar el SHA y el comentario, en un PR.
+- **Actualizaciones:** el aviso semanal del repo (workflow `image-updates`, lunes a las 10:00) mira también las colecciones, con `scripts/collection-updates.sh`. Avisa de una versión nueva y de una etiqueta que ya no apunta al commit fijado, que en una versión publicada es sospechoso. Antes no las miraba nadie. No depende de ninguna IA: es una action de GitHub con `git ls-remote`. El cambio sigue siendo un PR a mano.
 - **Descartado:**
   - **El paquete `ansible` de PyPI:** trae unas 90 colecciones para usar un módulo.
   - **Esperar a que vuelva Galaxy:** no hay fecha, y no arregla el fallo de fondo.
