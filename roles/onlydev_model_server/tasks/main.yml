@@ -23,6 +23,15 @@
       models each {model_name, mock_response}.
     quiet: true
 
+# Before anything is written (R72, docs/START_MODE.md).
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_units:
+      - {name: "{{ onlydev_model_server_name }}", template: onlydev-model-server.container.j2, mode: "{{ onlydev_model_server_start_mode }}"}
+  when: onlydev_model_server_state == 'present'
+
 - name: Read the service user
   ansible.builtin.include_role:
     name: service_user
@@ -75,3 +84,4 @@
       - "{{ onlydev_model_server_name }}"
     quadlet_deploy_health_retries: 36
     quadlet_deploy_state: "{{ onlydev_model_server_state }}"
+    quadlet_deploy_start_mode: "{{ onlydev_model_server_start_mode }}"

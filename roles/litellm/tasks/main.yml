@@ -8,7 +8,6 @@
   ansible.builtin.assert:
     that:
       - litellm_state in ['present', 'absent']
-      - litellm_start_mode in ['always', 'manual']
       - litellm_instance is match('^[a-z0-9]{1,14}$')
       - litellm_image_var is match('^litellm[a-z0-9_]*_image$')
       - lookup('ansible.builtin.vars', litellm_image_var, default='') is match('^[^ ]+@sha256:[0-9a-f]{64}$')
@@ -39,8 +38,7 @@
       connects_to other instances of this machine
       {{ ('(' ~ litellm_connects_to | connects_to_problems(litellm_id, infra_apps, hostvars[inventory_hostname]) | join('; ') ~ ')')
          if litellm_connects_to | connects_to_problems(litellm_id, infra_apps, hostvars[inventory_hostname]) else '' }};
-      no pg_hba in phase 4a; start_mode always or manual (scheduled is for the jobs of a timer, not for an instance);
-      memory like 4g; cpus a number; pids_limit above 0.
+      no pg_hba in phase 4a; memory like 4g; cpus a number; pids_limit above 0.
       {{ litellm_problems | join('; ') }}
     quiet: true
   vars:
@@ -62,6 +60,15 @@
     that: litellm_port_problems | length == 0
     fail_msg: "{{ litellm_port_problems | join('; ') }}. Nothing was changed."
     quiet: true
+
+# Before anything is written (R72, docs/START_MODE.md).
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_units:
+      - {name: "{{ litellm_name }}", template: litellm.container.j2, mode: "{{ litellm_start_mode }}"}
+  when: litellm_state == 'present'
 
 # Its home, ids and environment, read in one place (roles/service_user).
 - name: Read the service user

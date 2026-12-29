@@ -5,7 +5,7 @@
 Description=Firefly III {{ firefly_instance }} scheduled tasks, daily ({{ infra_env }})
 
 [Timer]
-OnCalendar=*-*-* {{ firefly_cron_time }}:00
+OnCalendar={{ firefly_cron_schedule }}
 Persistent=true
 
 [Install]

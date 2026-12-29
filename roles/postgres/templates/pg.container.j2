@@ -70,6 +70,8 @@ Restart=on-failure
 TimeoutStartSec=120
 # PostgreSQL needs time to write a checkpoint on a clean shutdown.
 TimeoutStopSec=90
+{% if postgres_start_mode == 'always' %}
 
 [Install]
 WantedBy=default.target
+{% endif %}

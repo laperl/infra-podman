@@ -13,13 +13,27 @@
       - quadlet_deploy_units | selectattr('name', 'undefined') | list | length == 0
       - quadlet_deploy_units | map(attribute='name') | map('regex_search', '\.(container|network|volume)$') | select('none') | list | length == 0
       - not quadlet_deploy_purge or quadlet_deploy_state == 'absent'
-      - quadlet_deploy_start_mode in ['always', 'manual', 'scheduled']
-      - quadlet_deploy_start_mode != 'scheduled' or quadlet_deploy_wait_healthy | length == 0
+      - quadlet_deploy_state == 'absent' or quadlet_deploy_start_mode | length > 0
     fail_msg: >-
       quadlet_deploy needs quadlet_deploy_units (template, name), only .container, .network and
-      .volume; purge only with state absent; quadlet_deploy_start_mode always, manual or
-      scheduled, and with scheduled nothing to wait for
+      .volume; purge only with state absent; and quadlet_deploy_start_mode, always or on_demand
     quiet: true
+
+# The calling role has already asked roles/start_mode, before it wrote anything. Asked again
+# here so that no container gets past the rule (R72, docs/START_MODE.md).
+- name: Check the start mode of each container
+  ansible.builtin.assert:
+    that: quadlet_deploy_mode_problems | length == 0
+    fail_msg: "{{ item.name }}: {{ quadlet_deploy_mode_problems | join('; ') }} (docs/START_MODE.md)."
+    quiet: true
+  vars:
+    quadlet_deploy_mode_problems: >-
+      {{ quadlet_deploy_start_mode
+         | start_mode_problems(lookup('ansible.builtin.file', quadlet_deploy_templates ~ '/' ~ item.template)) }}
+  loop: "{{ quadlet_deploy_units | selectattr('name', 'match', '.*\\.container$') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: quadlet_deploy_state == 'present'
 
 # Its home and environment, read in one place (roles/service_user), which also stops
 # with a clear message when the user does not exist yet.
@@ -32,6 +46,7 @@
     quadlet_deploy_dir: "{{ service_user_home }}/.config/containers/systemd"
     quadlet_deploy_env: "{{ service_user_env }}"
     quadlet_deploy_containers: "{{ quadlet_deploy_units | map(attribute='name') | select('match', '.*\\.container$') | list }}"
+    quadlet_deploy_unhealthy_dir: "{{ service_user_home }}/.local/state/infra-podman/unhealthy"
     quadlet_deploy_changed_services: []
     quadlet_deploy_running: []
 

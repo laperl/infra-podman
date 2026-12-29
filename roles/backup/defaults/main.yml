@@ -8,6 +8,10 @@ backup_state: present
 # When the daily run starts (systemd OnCalendar). Persistent: a run missed because the
 # machine was off happens at the next start.
 backup_time: "13:00"
+# The same, as its timer says it (OnCalendar=).
+backup_schedule: "*-*-* {{ backup_time }}:00"
+# Who starts it, and its copy (R72, docs/START_MODE.md): two tasks, each one with its timer.
+backup_start_mode: on_demand
 
 # Retention of the local repository (R28): 7 daily, 12 monthly and 5 yearly.
 backup_keep_daily: 7
@@ -47,6 +51,7 @@ backup_remote_warn_percent: 80
 backup_remote_max_age_hours: 168
 # Minute of every hour when the copy runs: away from the local backup at backup_time.
 backup_copy_minute: 30
+backup_copy_schedule: "*-*-* *:{{ '%02d' | format(backup_copy_minute | int) }}:00"
 
 # Resource limits of the two restic containers, backup and backup-copy (R46). Memory and
 # CPU go through PodmanArgs= (docs/COMPATIBILITY.md: no Memory= key in 4.9); the number of

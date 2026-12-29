@@ -40,6 +40,8 @@ NoNewPrivileges=true
 [Service]
 Restart=on-failure
 TimeoutStartSec=120
+{% if obs_store_start_mode == 'always' %}
 
 [Install]
 WantedBy=default.target
+{% endif %}

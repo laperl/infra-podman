@@ -49,6 +49,10 @@ firefly_purging: false
 
 firefly_state: present
 
+# Who starts it (R72, docs/START_MODE.md). Always, and not a setting yet: its database, its daily tasks and
+# the backup come first.
+firefly_start_mode: always
+
 # What this application needs to work (docs/services/README.md, section 9; R56, R59).
 # Fixed here; the network itself is the operator's, in networking of each instance, and
 # the role refuses an instance that does not give it what is here.
@@ -95,6 +99,8 @@ firefly_start_timeout: "{{ firefly_item.start_timeout | default(300) }}"
 # bill warnings): php artisan firefly-iii:cron, at this time (HH:MM). Persistent: if the
 # machine was off, it runs when it starts again.
 firefly_cron_time: "{{ firefly_item.cron_time | default('05:30') }}"
+# The same, as its timer says it (OnCalendar=).
+firefly_cron_schedule: "*-*-* {{ firefly_cron_time }}:00"
 # Launcher in the operator's menu (R47).
 firefly_launcher: "{{ firefly_item.launcher | default(true) }}"
 firefly_launcher_name: "{{ firefly_item.launcher_name | default('Firefly III (' ~ firefly_instance ~ ')') }}"

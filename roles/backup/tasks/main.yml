@@ -29,6 +29,16 @@
       backup_copy_minute between 0 and 59.
     quiet: true
 
+# Before anything is written (R72, docs/START_MODE.md).
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_units:
+      - {name: "{{ backup_name }}", template: backup.container.j2, mode: "{{ backup_start_mode }}", schedule: "{{ backup_schedule }}"}
+      - {name: "{{ backup_copy_name }}", template: backup-copy.container.j2, mode: "{{ backup_start_mode }}", schedule: "{{ backup_copy_schedule }}"}
+  when: backup_state == 'present'
+
 # Its home, ids and environment, read in one place (roles/service_user).
 - name: Read the service user
   ansible.builtin.include_role:

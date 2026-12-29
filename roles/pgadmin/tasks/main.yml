@@ -7,7 +7,6 @@
   ansible.builtin.assert:
     that:
       - pgadmin_state in ['present', 'absent']
-      - pgadmin_start_mode in ['always', 'manual']
       - pgadmin_instance is match('^[a-z0-9]{1,14}$')
       - pgadmin_email is match('^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$')
       - pgadmin_image_var is match('^pgadmin[a-z0-9_]*_image$')
@@ -40,7 +39,6 @@
       {{ ('(' ~ pgadmin_connects_to | connects_to_problems(pgadmin_id, infra_apps, hostvars[inventory_hostname]) | join('; ') ~ ')')
          if pgadmin_connects_to | connects_to_problems(pgadmin_id, infra_apps, hostvars[inventory_hostname]) else '' }};
       no pg_hba: it enters as the superuser (R37);
-      start_mode always or manual (scheduled is for the jobs of a timer, not for an instance);
       backup a list of names, of [data]; log_level
       10, 20, 30, 40 or 50; memory like 512m; cpus a number; pids_limit above 0; launcher_name
       without [ ] or =; launcher_command a list of words with only letters, digits and
@@ -60,6 +58,15 @@
     that: pgadmin_port_problems | length == 0
     fail_msg: "{{ pgadmin_port_problems | join('; ') }}. Nothing was changed."
     quiet: true
+
+# Before anything is written (R72, docs/START_MODE.md).
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_units:
+      - {name: "{{ pgadmin_name }}", template: pgadmin.container.j2, mode: "{{ pgadmin_start_mode }}"}
+  when: pgadmin_state == 'present'
 
 - name: Read the service user
   ansible.builtin.include_role:

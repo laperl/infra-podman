@@ -19,6 +19,9 @@ onlydev_model_server_settings:
 
 onlydev_model_server_state: present
 
+# Who starts it (R72, docs/START_MODE.md): always, or on_demand to start it yourself.
+onlydev_model_server_start_mode: always
+
 # Names (SPEC 4.12). Derived; do not override.
 onlydev_model_server_id: onlydev
 onlydev_model_server_name: "{{ infra_env }}-onlydev-model-server"

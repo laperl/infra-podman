@@ -21,6 +21,31 @@
   become_user: "{{ service_user }}"
   register: quadlet_deploy_network_units
 
+# Creating the network again stops what uses it. A service comes back as it was; a task
+# (Type=oneshot) would be cut in the middle and would start from the beginning (R72).
+- name: See what kind of unit each one is
+  ansible.builtin.command:
+    argv: [systemctl, --user, show, "{{ item }}.service", --property=Type, --value]
+  loop: "{{ quadlet_deploy_network_users.stdout_lines }}"
+  environment: "{{ quadlet_deploy_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  register: quadlet_deploy_network_kinds
+  changed_when: false
+  check_mode: false
+
+- name: Refuse to cut a task that is working
+  ansible.builtin.assert:
+    that: quadlet_deploy_network_tasks | length == 0
+    fail_msg: >-
+      The network {{ quadlet_deploy_network }} is about to change and has to be created again, but the task
+      {{ quadlet_deploy_network_tasks | join(', ') }} is working and uses it. Wait until it ends and apply
+      again. Nothing has been changed (docs/START_MODE.md).
+    quiet: true
+  vars:
+    quadlet_deploy_network_tasks: >-
+      {{ quadlet_deploy_network_kinds.results | selectattr('stdout', 'equalto', 'oneshot') | map(attribute='item') | list }}
+
 - name: Refuse to touch a container that is not a unit of the platform
   ansible.builtin.assert:
     that: quadlet_deploy_network_units.results | rejectattr('stat.exists') | list | length == 0

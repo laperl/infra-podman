@@ -12,8 +12,9 @@ Input, as JSON in the environment variable MACHINE_REPORT_INPUT:
   env       dev | prod
   declared  the instances the inventory declares for this machine, as <short>-<name>,
             "backup" and, on the machine of the observability store, "obs"
-  manual    the declared instances with start_mode: manual (R72), as <short>-<name>: the
-            operator starts them, so one that is stopped is not a problem
+  start_modes  the start_mode the inventory asks for each container (R72), by its name. What
+            counts is the one the machine has, which is read here: when they differ, the
+            inventory has not been applied
   secrets   names of the Podman secrets the inventory installs on this machine
   outside   services outside the platform that an application of this machine needs, each
             {name, host, port, path, app}: today the model servers of LiteLLM (R66). Any
@@ -64,7 +65,7 @@ def run_json(*argv: str) -> list:
 def unit_properties(unit: str) -> dict:
     """ActiveState, Result and the times of a unit of the service user's systemd."""
     out = run("systemctl", "--user", "show", unit,
-              "--property=ActiveState,Result,NextElapseUSecRealtime,LastTriggerUSec")
+              "--property=ActiveState,SubState,Result,NextElapseUSecRealtime,LastTriggerUSec")
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
 
@@ -74,6 +75,43 @@ def read_lines(path: str) -> list[str]:
             return [line.strip() for line in handle if line.strip() and not line.startswith("#")]
     except OSError:
         return []
+
+
+def read_quadlet(text: str) -> dict:
+    """{start_mode, task} of a .container file, as Quadlet and systemd read it: [Install] makes
+    the machine start it, and Type=oneshot makes it a task, which ends (docs/START_MODE.md)."""
+    section, starts, task = "", False, False
+    for line in map(str.strip, text.splitlines()):
+        if line.startswith("["):
+            section = line
+        elif section == "[Install]" and line.startswith(("WantedBy=", "RequiredBy=")):
+            starts = True
+        elif section == "[Service]" and line == "Type=oneshot":
+            task = True
+    return {"start_mode": "always" if starts else "on_demand", "task": task}
+
+
+def read_units(folder: str) -> dict:
+    """What each .container file of the folder says, by the name of its container."""
+    found = {}
+    for path in sorted(glob.glob(os.path.join(folder, "*.container"))):
+        with open(path, encoding="utf-8") as handle:
+            found[os.path.basename(path)[: -len(".container")]] = read_quadlet(handle.read())
+    return found
+
+
+def stopped_unhealthy(folder: str) -> list[str]:
+    """The containers an apply stopped because their healthcheck did not pass (D11) and that
+    have not started since. roles/quadlet_deploy leaves the mark: for systemd they are only
+    stopped."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(folder, "*"))):
+        name = os.path.basename(path)
+        started = run("systemctl", "--user", "show", f"{name}.service", "--timestamp=unix",
+                      "--property=ActiveEnterTimestamp", "--value").strip().lstrip("@")
+        if not started.isdigit() or int(started) <= os.path.getmtime(path):
+            found.append(name)
+    return found
 
 
 def probe(outside: list[dict]) -> list[dict]:
@@ -119,6 +157,8 @@ def collect() -> dict:
         "network_stack": run("podman", "info", "--format", "{{.Host.NetworkBackendInfo.Version}}").strip(),
         "timers": {timer: unit_properties(timer) for timer in timers},
         "services": {service: unit_properties(service) for service in services},
+        "units": read_units(quadlets),
+        "unhealthy": stopped_unhealthy(os.path.join(home, ".local/state/infra-podman/unhealthy")),
         "backup_items": read_lines(os.path.join(backup, "backup.conf")) + [
             line for path in sorted(glob.glob(os.path.join(backup, "backup.d", "*.conf")))
             for line in read_lines(path)],
@@ -210,21 +250,32 @@ def describe_item(line: str) -> str:
     return f"línea que no se entiende: {line}"
 
 
-def stopped_by_hand(data: dict, env: str, manual: list[str]) -> dict[str, str]:
-    """{instance: its service} for each manual instance that is installed and not running.
-
-    Only inactive: a service that failed is a problem, whoever started it, and one that is
-    not installed yet has no service."""
-    services = {instance: f"{env}-{instance}.service" for instance in manual}
-    return {instance: service for instance, service in services.items()
-            if (data["services"].get(service) or {}).get("ActiveState") == "inactive"}
+def stopped_line(name: str, unit: dict, properties: dict, unhealthy: bool) -> tuple[str, bool]:
+    """(text, whether it is a problem) of a container that is installed and not running."""
+    state, result = properties.get("ActiveState", "?"), properties.get("Result", "?")
+    mode = unit.get("start_mode")
+    if unhealthy:
+        how = "parado por el último apply: NO PASÓ SU COMPROBACIÓN DE SALUD"
+    elif state == "failed":
+        how = f"parado, CON ERROR ({result})"
+    elif state == "inactive":
+        how = "parado, sin error"
+    else:
+        how = f"NO ESTÁ EN MARCHA ({state})"
+    text = f"{name}: {how}" + (f". start_mode: {mode}" if mode else "")
+    fine = state == "inactive" and not unhealthy and mode == "on_demand"
+    if fine or unhealthy or state == "failed":
+        text += f". Se arranca con: svc systemctl --user start {name}.service"
+    return text, not fine
 
 
 def report(data: dict, host: str, env: str, declared: list[str], secrets: list[str],
-           manual: list[str] | None = None) -> tuple[list[str], list[str]]:
+           start_modes: dict[str, str] | None = None) -> tuple[list[str], list[str]]:
     """The lines of the report and the list of problems."""
     lines: list[str] = [f"=== {host} ({env}) ==="]
     problems: list[str] = []
+    units = data.get("units") or {}
+    unhealthy = data.get("unhealthy") or []
     containers = sorted(data["containers"], key=lambda item: (item.get("Names") or [""])[0])
     if data.get("errors"):
         lines.append("NO SE HA PODIDO LEER (lo que sigue está incompleto: no te fíes de un «ninguno»)")
@@ -232,37 +283,48 @@ def report(data: dict, host: str, env: str, declared: list[str], secrets: list[s
         problems.extend(f"no se pudo leer: {error}" for error in data["errors"])
 
     lines.append("SERVICIOS (contenedores de la plataforma)")
-    resting = stopped_by_hand(data, env, manual or [])
     for container in containers:
         text, problem = container_line(container)
-        if label(container, "infra.app") in (manual or []):
-            text += ". Arranque: manual"
-        lines.append(f"  {text}")
+        mode = units.get((container.get("Names") or [""])[0], {}).get("start_mode")
+        lines.append(f"  {text}" + (f". start_mode: {mode}" if mode else ""))
         if problem:
             problems.append(problem)
-    running_apps = {label(container, "infra.app") for container in containers}
-    for instance, service in sorted(resting.items()):
-        if instance not in running_apps:
-            lines.append(f"  {env}-{instance}: PARADO A PROPÓSITO (start_mode: manual). "
-                         f"Se arranca con: svc systemctl --user start {service}")
-    for instance in sorted(set(declared) - {"backup"} - running_apps - set(resting)):
-        lines.append(f"  FALTA {instance}: está en el inventario y no tiene contenedor")
-        problems.append(f"{instance} está declarada y no tiene contenedor")
-    if not containers and not set(declared) - {"backup"}:
-        lines.append("  ninguno")
 
-    # A service that is neither running nor started by a timer is one that failed or was
-    # stopped by hand: a timer's own service sleeps between runs, and that is normal.
-    # A container that exists and is stopped is already listed above.
+    # Installed and not running. A task (Type=oneshot) sleeps between runs, and that is normal:
+    # the ones with a timer are below. A container that exists and is stopped is listed above.
     running_names = {(container.get("Names") or [""])[0] for container in containers}
     timed = {timer[: -len(".timer")] for timer in data["timers"]}
+    resting: set[str] = set()
+    down: list[str] = []
     for service, properties in sorted(data["services"].items()):
-        stem = service[: -len(".service")]
-        if stem in running_names or stem in timed or service in resting.values():
+        name = service[: -len(".service")]
+        unit = units.get(name, {})
+        if name in running_names or name in timed:
             continue
-        state = properties.get("ActiveState", "?")
-        lines.append(f"  {service}: NO ESTÁ EN MARCHA ({state})")
-        problems.append(f"{service} no está en marcha ({state})")
+        if unit.get("task") and properties.get("ActiveState") != "failed":
+            continue
+        text, problem = stopped_line(name, unit, properties, name in unhealthy)
+        lines.append(f"  {text}")
+        if not problem:
+            resting.add(name)
+        elif name in unhealthy:
+            down.append(f"{name} está parado: no pasó su comprobación de salud en el último apply")
+        else:
+            down.append(f"{service} no está en marcha ({properties.get('ActiveState', '?')})")
+    running_apps = {label(container, "infra.app") for container in containers}
+    for instance in sorted(set(declared) - {"backup"} - running_apps):
+        if not any(name == f"{env}-{instance}" or name.startswith(f"{env}-{instance}-") for name in resting):
+            lines.append(f"  FALTA {instance}: está en el inventario y no tiene contenedor")
+            problems.append(f"{instance} está declarada y no tiene contenedor")
+    problems.extend(down)
+    if not containers and not data["services"] and not set(declared) - {"backup"}:
+        lines.append("  ninguno")
+
+    for name, wanted in sorted((start_modes or {}).items()):
+        real = units.get(name, {}).get("start_mode")
+        if real and real != wanted:
+            lines.append(f"  PENDIENTE DE APLICAR {name}: el inventario dice start_mode: {wanted} y la máquina tiene {real}")
+            problems.append(f"{name}: start_mode: {wanted} está en el inventario y no se ha aplicado")
 
     lines.append("TAREAS PROGRAMADAS (temporizadores del usuario de servicio)")
     for timer, properties in sorted(data["timers"].items()):
@@ -276,9 +338,17 @@ def report(data: dict, host: str, env: str, declared: list[str], secrets: list[s
                      + (f". La última terminó: {last_text}" if service else ""))
         if active != "active":
             problems.append(f"el temporizador {timer} no está activo ({active})")
+        elif properties.get("SubState") == "elapsed":
+            lines.append(f"    OJO: {timer} ya no se va a ejecutar nunca más. Cambia su schedule en el inventario, o quítalo, y haz apply")
+            problems.append(f"el temporizador {timer} ya no se va a ejecutar nunca más")
         if service and last_result not in ("success", "?"):
             problems.append(f"la última ejecución de {timer[: -len('.timer')]}.service terminó mal ({last_result})")
-    if not data["timers"]:
+    for name, unit in sorted(units.items()):
+        if unit.get("task") and name not in timed:
+            state = (data["services"].get(f"{name}.service") or {}).get("ActiveState", "?")
+            lines.append(f"  {name}: tarea sin horario, {'en marcha' if state in ('active', 'activating') else 'parada'}. "
+                         f"Se lanza con: svc systemctl --user start {name}.service")
+    if not data["timers"] and not any(unit.get("task") for unit in units.values()):
         lines.append("  ninguna")
 
     outside = data.get("outside") or []
@@ -367,7 +437,7 @@ def main() -> int:
     data = collect()
     data["outside"] = probe(given.get("outside", []))
     lines, _ = report(data, given.get("host", "?"), given.get("env", "?"),
-                      given.get("declared", []), given.get("secrets", []), given.get("manual", []))
+                      given.get("declared", []), given.get("secrets", []), given.get("start_modes", {}))
     print("\n".join(lines))
     return 0
 

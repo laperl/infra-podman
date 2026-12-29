@@ -23,7 +23,7 @@
       - firefly_start_timeout | int > 0
       - firefly_cron_time is match('^([01][0-9]|2[0-3]):[0-5][0-9]$')
       - firefly_item.pg_instance is not defined
-      - firefly_item.start_mode is not defined
+      - firefly_item.start_mode is not defined and firefly_start_mode == 'always'
       - firefly_connects_to | connects_to_problems(firefly_id, infra_apps, hostvars[inventory_hostname]) | length == 0
       - firefly_pg_targets | length == 1
       - firefly_pg_instance is match('^[a-z0-9]+$')
@@ -78,6 +78,16 @@
     fail_msg: "{{ firefly_port_problems | join('; ') }}. Nothing was changed."
     quiet: true
 
+# Before anything is written (R72, docs/START_MODE.md).
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_units:
+      - {name: "{{ firefly_name }}", template: firefly.container.j2, mode: "{{ firefly_start_mode }}"}
+      - {name: "{{ firefly_cron_name }}", template: firefly-cron.service.j2, mode: on_demand, schedule: "{{ firefly_cron_schedule }}"}
+  when: firefly_state == 'present'
+
 - name: Read the service user
   ansible.builtin.include_role:
     name: service_user
@@ -123,6 +133,7 @@
       - "{{ firefly_name }}"
     quadlet_deploy_health_retries: 60
     quadlet_deploy_state: "{{ firefly_state }}"
+    quadlet_deploy_start_mode: "{{ firefly_start_mode }}"
     # Its pairs (docs/NETWORK.md): one the inventory no longer has goes, once nobody uses it.
     quadlet_deploy_pair_owner: "{{ firefly_id }}"
     quadlet_deploy_pair_networks: "{{ firefly_pair_networks }}"

@@ -19,6 +19,16 @@
   become_user: "{{ service_user }}"
   when: user_units_timer_file.stat.exists
 
+# So that the same task, installed again one day, does not run at once (install.yml).
+- name: Delete what the timer remembers of its last run
+  ansible.builtin.command:
+    argv: [systemctl, --user, clean, --what=state, "{{ user_units_timer }}"]
+  environment: "{{ service_user_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  changed_when: false
+  when: user_units_timer_file.stat.exists and not ansible_check_mode
+
 - name: Remove the unit files
   ansible.builtin.file:
     path: "{{ user_units_dir }}/{{ item.name }}"

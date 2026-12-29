@@ -5,7 +5,7 @@
 Description=Daily backup ({{ infra_env }})
 
 [Timer]
-OnCalendar=*-*-* {{ backup_time }}:00
+OnCalendar={{ backup_schedule }}
 Persistent=true
 
 [Install]

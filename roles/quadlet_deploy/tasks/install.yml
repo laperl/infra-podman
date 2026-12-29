@@ -123,12 +123,13 @@
   loop_control:
     loop_var: quadlet_deploy_network
 
-# Before anything changes: which ones the operator has running (R72). systemctl is-active
+# Before anything changes: which services on_demand are running (R72). systemctl is-active
 # exits with non-zero for a unit that is stopped or does not exist yet, and says its state.
-- name: See which containers started by hand are running
+# Not the tasks (Type=oneshot): restarting one would cut it and run it again.
+- name: See which services on demand are running
   ansible.builtin.command:
     argv: [systemctl, --user, is-active, "{{ item | regex_replace('\\.container$', '.service') }}"]
-  loop: "{{ quadlet_deploy_containers if quadlet_deploy_start_mode == 'manual' else [] }}"
+  loop: "{{ quadlet_deploy_services if quadlet_deploy_start_mode == 'on_demand' else [] }}"
   environment: "{{ quadlet_deploy_env }}"
   become: true
   become_user: "{{ service_user }}"
@@ -136,6 +137,15 @@
   changed_when: false
   failed_when: false
   check_mode: false
+  vars:
+    quadlet_deploy_services: >-
+      {%- set found = [] -%}
+      {%- for unit in quadlet_deploy_units if unit.name.endswith('.container') -%}
+      {%- if not lookup('ansible.builtin.file', quadlet_deploy_templates ~ '/' ~ unit.template) | is_task -%}
+      {%- set _ = found.append(unit.name) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ found }}
 
 # The containers this apply keeps running, and the only ones it starts, restarts and waits
 # for. The calling role reads it to know whether it can ask its container anything.
@@ -230,8 +240,8 @@
 - name: Run the reload and the restarts now
   ansible.builtin.meta: flush_handlers
 
-# A container started by a timer or by hand (quadlet_deploy_start_mode) would create its
-# network only on its first run: created now, the network is there to be seen and checked.
+# A container on demand (quadlet_deploy_start_mode) would create its network only when it
+# starts: created now, the network is there to be seen and checked.
 - name: Make sure every network exists
   ansible.builtin.systemd_service:
     name: "{{ item | regex_replace('\\.network$', '-network.service') }}"
@@ -281,6 +291,14 @@
       retries: "{{ quadlet_deploy_health_retries }}"
       delay: "{{ quadlet_deploy_health_delay }}"
       changed_when: false
+
+    - name: Forget that they were stopped for being unhealthy
+      ansible.builtin.file:
+        path: "{{ quadlet_deploy_unhealthy_dir }}/{{ item }}"
+        state: absent
+      loop: "{{ quadlet_deploy_wait_healthy | select('in', quadlet_deploy_running) | list }}"
+      become: true
+      become_user: "{{ service_user }}"
   rescue:
     - name: Stop the unhealthy services (D11)
       ansible.builtin.systemd_service:
@@ -289,6 +307,26 @@
         scope: user
       loop: "{{ quadlet_deploy_wait_healthy }}"
       environment: "{{ quadlet_deploy_env }}"
+      become: true
+      become_user: "{{ service_user }}"
+
+    # For systemd it is just stopped. This mark tells the check playbook the reason, until the
+    # container starts again (playbooks/files/machine-report.py).
+    - name: Create the folder of the marks
+      ansible.builtin.file:
+        path: "{{ quadlet_deploy_unhealthy_dir }}"
+        state: directory
+        mode: "0700"
+      become: true
+      become_user: "{{ service_user }}"
+
+    - name: Leave a mark of why they are stopped
+      ansible.builtin.copy:
+        content: "Stopped by an apply: its healthcheck did not pass (D11).\n"
+        dest: "{{ quadlet_deploy_unhealthy_dir }}/{{ item }}"
+        mode: "0600"
+        force: true
+      loop: "{{ quadlet_deploy_wait_healthy }}"
       become: true
       become_user: "{{ service_user }}"
 

@@ -5,7 +5,7 @@
 Description=Hourly copy of the backups to the backup server ({{ infra_env }})
 
 [Timer]
-OnCalendar=*-*-* *:{{ '%02d' | format(backup_copy_minute | int) }}:00
+OnCalendar={{ backup_copy_schedule }}
 Persistent=true
 
 [Install]

@@ -36,6 +36,14 @@
   become_user: "{{ service_user }}"
   notify: Reload the service user's systemd (quadlet_deploy)
 
+- name: Remove the mark of an unhealthy container, if it has one
+  ansible.builtin.file:
+    path: "{{ quadlet_deploy_unhealthy_dir }}/{{ item | regex_replace('\\.container$', '') }}"
+    state: absent
+  loop: "{{ quadlet_deploy_containers }}"
+  become: true
+  become_user: "{{ service_user }}"
+
 - name: Delete the volumes (explicit purge only; destroys data)
   ansible.builtin.command:
     cmd: podman volume rm --force {{ item | regex_replace('\.volume$', '') }}

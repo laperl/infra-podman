@@ -20,6 +20,26 @@
   become_user: "{{ service_user }}"
   register: user_units_installed
 
+# A timer remembers when it last ran (Persistent=), and with a new schedule systemd may decide
+# that a run was missed and start the task in the middle of the apply. Stopped and with that
+# memory deleted, it only waits for its next time (R72, docs/START_MODE.md).
+- name: See whether the timer is new or has changed
+  ansible.builtin.set_fact:
+    user_units_timer_changed: >-
+      {{ user_units_installed.results | selectattr('item.name', 'equalto', user_units_timer) | selectattr('changed') | list | length > 0 }}
+
+- name: Stop the timer that has changed
+  ansible.builtin.command:
+    argv: [systemctl, --user, stop, "{{ user_units_timer }}"]
+  environment: "{{ service_user_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  register: user_units_stopped
+  changed_when: false
+  # 5: systemd does not know it yet, because it is new.
+  failed_when: user_units_stopped.rc not in [0, 5]
+  when: user_units_timer_changed and not ansible_check_mode
+
 - name: Reload the service user's systemd for them
   ansible.builtin.systemd_service:
     daemon_reload: true
@@ -28,6 +48,15 @@
   become: true
   become_user: "{{ service_user }}"
   when: user_units_installed is changed and not ansible_check_mode
+
+- name: Delete what the timer remembers of its last run
+  ansible.builtin.command:
+    argv: [systemctl, --user, clean, --what=state, "{{ user_units_timer }}"]
+  environment: "{{ service_user_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  changed_when: false
+  when: user_units_timer_changed and not ansible_check_mode
 
 # In a plan nothing is reloaded, so a new or changed unit does not exist for systemd yet.
 - name: Enable and start the timer

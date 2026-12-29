@@ -1,0 +1,14 @@
+---
+# Interface of start_mode (R72, docs/START_MODE.md). Every role that installs a container or
+# a task includes it before it writes anything, with these vars:
+#
+# The units, each one with:
+#   template: the .j2 file of its container or its service. Type=oneshot in it makes it a task
+#   name:     its name on the machine, without the type, e.g. prod-backup
+#   mode:     always or on_demand
+#   schedule: only for a task on_demand that a timer starts: the OnCalendar= of its .timer
+start_mode_units: []
+
+# Folder with those templates: the templates/ of the role that includes this one (see
+# roles/quadlet_deploy/defaults/main.yml). Only set it to use another folder.
+start_mode_templates: "{{ ansible_parent_role_paths[0] }}/templates"

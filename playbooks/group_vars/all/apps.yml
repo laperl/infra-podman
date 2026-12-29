@@ -10,6 +10,16 @@ infra_apps:
   firefly_importer: ffimport
   litellm: litellm
 
+# The containers of the platform itself, which have no instances: role -> their names, without
+# the environment. The check playbook compares the start_mode of each one, <role>_start_mode,
+# with what the machine has (R72); tests/unit/test_start_mode.py requires them all here. Not
+# the backup: its two tasks are never a setting.
+infra_services:
+  backup_server: [backup-server]
+  obs_agent: [obs-agent, obs-journal, obs-node]
+  obs_store: [obs-logs, obs-metrics]
+  onlydev_model_server: [onlydev-model-server]
+
 # The applications that administer PostgreSQL (R37): the postgres role lets its superuser
 # in over TCP, to every database, only from the network of each pair with an instance of
 # these. A fixed exception: tests/unit/test_app_contract.py allows only pgadmin.

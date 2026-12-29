@@ -49,8 +49,9 @@
       {{ ['backup'] + (['obs'] if ('obs_store_hosts' in group_names or 'obs_agent_hosts' in group_names) else [])
          + (['onlydev'] if 'onlydev_model_server_hosts' in group_names else [])
          + (infra_apps | instance_ids(hostvars[inventory_hostname])) }}
-    # The ones the operator starts when needed (start_mode: manual, R72): stopped is fine.
-    check_manual: "{{ infra_apps | manual_instance_ids(hostvars[inventory_hostname]) }}"
+    # The start_mode the inventory asks for each container (R72, docs/START_MODE.md). The report
+    # reads the one the machine really has, and says when they differ: not applied yet.
+    check_start_modes: "{{ infra_services | expected_start_modes(infra_apps, hostvars[inventory_hostname], infra_env) }}"
     # The services outside the platform that an application of this machine needs: the model
     # servers of LiteLLM (R66, docs/services/litellm.md, section 3).
     check_outside: >-
@@ -81,7 +82,7 @@
         HOME: "{{ ansible_facts['getent_passwd'][service_user][4] }}"
         XDG_RUNTIME_DIR: /run/user/{{ ansible_facts['getent_passwd'][service_user][1] }}
         MACHINE_REPORT_INPUT: >-
-          {{ {'host': inventory_hostname, 'env': infra_env, 'declared': check_declared, 'manual': check_manual,
+          {{ {'host': inventory_hostname, 'env': infra_env, 'declared': check_declared, 'start_modes': check_start_modes,
               'secrets': check_secrets, 'outside': check_outside} | to_json }}
       become: true
       become_user: "{{ service_user }}"
