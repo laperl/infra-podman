@@ -89,7 +89,14 @@ su=$(svc podman exec "$container" printenv POSTGRES_USER)
 # Without -i: podman would swallow this script's stdin (the answer to --swap, the restic key).
 psql_() { local d=$1; shift; svc podman exec "$container" psql -X -q -U "$su" -d "$d" -v ON_ERROR_STOP=1 -At "$@"; }
 db_exists() { [[ $(psql_ postgres -c "SELECT count(*) FROM pg_database WHERE datname = '$1'") == 1 ]]; }
-sessions() { psql_ postgres -c "SELECT count(*) FROM pg_stat_activity WHERE datname = '$1'"; }
+# The container answers and this runs as the operator: only a plain number may reach (( )),
+# which would run a $(...) found in the value.
+sessions() {
+  local count
+  count=$(psql_ postgres -c "SELECT count(*) FROM pg_stat_activity WHERE datname = '$1'")
+  [[ $count =~ ^(0|[1-9][0-9]{0,11})$ ]] || die "lo que ha respondido $container al contar las conexiones a $1 no es un número. No he tocado la base en uso: mira ese contenedor antes de seguir"
+  echo "$count"
+}
 
 db_exists "$db" || die "la base $db no existe en $container. Si la has perdido, ./deploy.sh apply postgres la crea vacía; después, repite esto con --swap"
 if db_exists "$restored"; then

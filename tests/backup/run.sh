@@ -225,6 +225,35 @@ if prepare; then fail "an exec item on a stopped container stops the backup"; el
 printf 'unknown a b c\n' >"$conf/backup.d/ff-casa.conf"
 if prepare; then fail "an unknown kind of item stops the backup"; else pass "an unknown kind of item stops the backup"; fi
 
+# --- scripts/restore-db.sh --swap: the open connections, counted by the container ----------
+# Fake sudo, getent and id: only up to that count, before anything is restored. The rest runs
+# for real in the lifecycle workflow (check-operations.sh restore-script).
+rbin=$work/restore-bin
+mkdir -p "$rbin"
+cat >"$rbin/sudo" <<'FAKE'
+#!/usr/bin/env bash
+case "$*" in
+  *"s/^Image="*) echo "docker.io/restic/restic@sha256:0" ;;
+  *printenv*) echo postgres ;;
+  *pg_stat_activity*) printf '%s\n' "$FAKE_SESSIONS" ;;
+  *_restaurada* | *_antigua*) echo 0 ;;
+  *pg_database*) echo 1 ;;
+esac
+FAKE
+printf '#!/bin/sh\necho "svc_runner:x:990:990::/nonexistent:/bin/sh"\n' >"$rbin/getent"
+printf '#!/bin/sh\necho 990\n' >"$rbin/id"
+chmod +x "$rbin"/*
+swap_with() { # swap_with <what the container answers>: true when the script stops there
+  ! PATH=$rbin:$PATH FAKE_SESSIONS=$1 "$src/../../../scripts/restore-db.sh" --swap pg-main app >"$work/restore.log" 2>&1 </dev/null
+}
+check "restore-db --swap with connections open: stops and says how many" \
+  'swap_with 3 && grep -q "hay 3 conexiones a app" "$work/restore.log"'
+check "restore-db --swap: a command in the answer of the container is not run" \
+  'swap_with "db[\$(touch $work/executed)]" && [[ ! -e $work/executed ]]'
+check "and it says the answer is not a number, without showing it" \
+  'grep -q "no es un número" "$work/restore.log" && ! grep -q touch "$work/restore.log"'
+rm -f "$work/executed"
+
 if [[ $failures -gt 0 ]]; then
   echo "$failures backup test(s) failed"
   exit 1
