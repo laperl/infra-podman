@@ -248,7 +248,8 @@ Los contenedores son de `svc_runner`, no tuyos: `podman ps` con tu usuario no lo
 - **Si tenías la función `svc` en tu `~/.bashrc`** (así se hacía antes), bórrala después del `apply base`: mientras esté, manda sobre la orden. Abre otra terminal y comprueba con `type svc`, que tiene que decir `/usr/local/bin/svc`.
 
 ```bash
-svc podman ps                                         # los contenedores
+svc-show                                              # todos los de Ansible, también los parados, y cómo se arrancan
+svc podman ps                                         # los contenedores en marcha
 svc podman ps --filter label=infra.app=pg-main        # filtrar por etiqueta (SPEC 4.12)
 svc systemctl --user status prod-pg-main.service      # el servicio
 sudo journalctl _SYSTEMD_USER_UNIT=prod-pg-main.service -n 50   # sus logs

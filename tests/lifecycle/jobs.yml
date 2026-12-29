@@ -142,6 +142,11 @@ rules:
       - tests/lifecycle/check-backup.sh
     jobs: [backup, backup-copy]
 
+  - name: svc-show, tested where there is a container of a timer and one that is always on
+    paths:
+      - tests/lifecycle/check-svc-show.sh
+    jobs: [backup]
+
   # The agents send to the store: a change in the store is tested with them too.
   - name: Observability store
     paths:

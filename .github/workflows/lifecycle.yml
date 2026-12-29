@@ -1097,6 +1097,9 @@ jobs:
       - name: Installed, timer on, nothing run yet
         run: $CHECK installed
 
+      - name: svc-show lists them, running, waiting for its timer or stopped
+        run: tests/lifecycle/check-svc-show.sh
+
       # What deploy.sh does on the laptop after a successful run.
       - name: A copy of the data repository, as deploy.sh leaves it
         run: |
