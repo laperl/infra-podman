@@ -180,21 +180,23 @@ def timer(columns: list[str]) -> None:
 
 
 def timer_late(columns: list[str]) -> None:
-    # Launched by its timer, and its hour (every 5 s) comes again while it works.
+    # Launched by its timer, and its hour (every 5 s) comes again, more than once, while it works.
     systemctl("stop", f"{unit('task_schedule')}.service")
     before = starts("task_schedule")
     tick("OnCalendar=*:*:0/5")
     if not until("the timer starts it", lambda: working("task_schedule", before)):
         raise RuntimeError("the timer did not start the task")
-    time.sleep(8)
+    time.sleep(12)
     if starts("task_schedule") != before + 1:
         failures.append("timer_late: the task was started twice at the same time")
     baseline["task_schedule"] = starts("task_schedule")
-    write("task_schedule", "do", "end\n")
-    time.sleep(1)
-    write("task_schedule", "do", "run\n")
-    until("it runs again", lambda: working("task_schedule", baseline["task_schedule"]), 20)
+    write("task_schedule", "do", "end-once\n")
+    until("it runs again", lambda: working("task_schedule", baseline["task_schedule"]), 4)
+    # Once, and not once for each hour it missed: this second run also goes on working.
+    time.sleep(12)
     forget_tick()
+    if starts("task_schedule") != baseline["task_schedule"] + 1:
+        failures.append(f"timer_late: it ran {starts('task_schedule') - baseline['task_schedule']} more time(s), and not once")
 
 
 def apply_same(columns: list[str]) -> None:
