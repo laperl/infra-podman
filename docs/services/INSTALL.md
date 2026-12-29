@@ -240,7 +240,7 @@ curl -s http://127.0.0.1:18100/health; echo             # OK
 svc systemctl --user list-timers 'prod-ff-*'            # sus tareas: mañana a las 05:30
 ```
 
-La función `svc` está en [`SETUP.md`](../SETUP.md), paso 12. Comprobación completa: [`OPERATIONS.md`](../OPERATIONS.md), apartado 4.
+La orden `svc` está en [`SETUP.md`](../SETUP.md), paso 12. Comprobación completa: [`OPERATIONS.md`](../OPERATIONS.md), apartado 4.
 
 Abre «Firefly III (laptop)» desde el menú y, **la primera vez**:
 

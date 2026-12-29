@@ -21,5 +21,18 @@ as_user() { # from /, because the service user cannot enter the runner's workspa
 as_user systemctl --user is-active default.target >/dev/null || fail "the user manager of $user is not running"
 rootless=$(as_user podman info --format '{{.Host.Security.Rootless}}' 2>&1) || true
 [[ $rootless == true ]] || fail "podman is not rootless for $user: $rootless"
+
+# svc, the operator's command: root owns it, and it runs as the service user, from any folder,
+# with each argument intact.
+svc=/usr/local/bin/svc
+[[ $(stat -c '%U:%G %a' "$svc") == 'root:root 755' ]] || fail "$svc is not root:root 0755"
+[[ $("$svc" id -un) == "$user" ]] || fail "svc does not run as $user"
+[[ $("$svc" podman info --format '{{.Host.Security.Rootless}}') == true ]] || fail "svc podman does not work"
+"$svc" systemctl --user is-active default.target >/dev/null || fail "svc systemctl --user does not work"
+# shellcheck disable=SC2016  # literal on purpose: nothing may expand it on the way
+[[ $("$svc" printf '%s|' 'a b' '$(id)' ';' '') == 'a b|$(id)|;||' ]] || fail "svc changes the arguments"
+grep -q '^Uso: svc' <<<"$("$svc" --help)" || fail "svc --help shows no help"
+rc=0; "$svc" sh -c 'exit 7' || rc=$?
+[[ $rc == 7 ]] || fail "svc does not return the exit code of the command: $rc"
 echo "::notice title=Podman for ${user}::$(as_user podman --version), cgroups $(as_user podman info --format '{{.Host.CgroupsVersion}}'), network $(as_user podman info --format '{{.Host.NetworkBackend}}')"
 echo "ok: $user has linger, sub-IDs, a running user manager and rootless Podman"

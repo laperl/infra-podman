@@ -242,14 +242,10 @@ grep svc_runner /etc/subuid /etc/subgid      # una línea en cada fichero
 
 ## 12. Mirar los contenedores como `svc_runner`
 
-Los contenedores son de `svc_runner`, no tuyos: `podman ps` con tu usuario no los ve. En cada máquina puedes definir esta función, por ejemplo en tu `~/.bashrc`:
+Los contenedores son de `svc_runner`, no tuyos: `podman ps` con tu usuario no los ve. Para eso está la orden **`svc`**, que `apply base` (paso 11) instala en cada máquina, en `/usr/local/bin/svc`. Ejecuta lo que le pongas detrás como `svc_runner`; `svc --help` la explica.
 
-```bash
-svc() { (cd / && sudo -u svc_runner env HOME="$(getent passwd svc_runner | cut -d: -f6)" \
-  XDG_RUNTIME_DIR="/run/user/$(id -u svc_runner)" "$@"); }
-```
-
-Y luego:
+- **No da permisos nuevos:** usa tu sudo, con tu contraseña, y cada uso queda en el registro de sudo. Solo root puede cambiar el script.
+- **Si tenías la función `svc` en tu `~/.bashrc`** (así se hacía antes), bórrala después del `apply base`: mientras esté, manda sobre la orden. Abre otra terminal y comprueba con `type svc`, que tiene que decir `/usr/local/bin/svc`.
 
 ```bash
 svc podman ps                                         # los contenedores
@@ -258,7 +254,7 @@ svc systemctl --user status prod-pg-main.service      # el servicio
 sudo journalctl _SYSTEMD_USER_UNIT=prod-pg-main.service -n 50   # sus logs
 ```
 
-El `cd /` evita un error de permisos: `svc_runner` no puede entrar en tu carpeta personal.
+`svc` ejecuta la orden desde `/`, porque `svc_runner` no puede entrar en tu carpeta personal: usa rutas completas.
 
 ## 13. Postgres (fase 1, PR 2/4)
 
@@ -277,7 +273,7 @@ En **`infra-pro.kdbx`**, la misma entrada con una contraseña generada por KeePa
 ./deploy.sh apply postgres --env dev            # changed=0
 ```
 
-Comprueba en `vm` (con la función `svc` del paso 12):
+Comprueba en `vm` (con la orden `svc` del paso 12):
 
 ```bash
 svc podman healthcheck run dev-pg-main && echo sano
@@ -386,7 +382,7 @@ git verify-commit HEAD                         # Good "git" signature
 # … FAILED … dev-pg-main was not created with the platform's parameters … docs/SETUP.md, section 15
 ```
 
-**b. Comprueba que está vacía y bórrala.** En `vm`, con la función `svc` del paso 12. La instancia antigua tiene el superusuario `postgres`:
+**b. Comprueba que está vacía y bórrala.** En `vm`, con la orden `svc` del paso 12. La instancia antigua tiene el superusuario `postgres`:
 
 ```bash
 ssh vm
@@ -422,7 +418,7 @@ svc podman exec dev-pg-main psql -XAt -U laperl -d postgres -c \
 
 ### 15.3 En el portátil, después del merge y del tag
 
-Lo mismo, con `prod` y `--limit laptop`, desde tu copia del código en el tag (`docs/WORKFLOW.md`, pasos 5 y 6). En el portátil la función `svc` se usa directamente, sin `ssh`:
+Lo mismo, con `prod` y `--limit laptop`, desde tu copia del código en el tag (`docs/WORKFLOW.md`, pasos 5 y 6). En el portátil la orden `svc` se usa directamente, sin `ssh`:
 
 ```bash
 ./deploy.sh plan postgres --limit laptop                   # se para: … not created with the platform's parameters
@@ -539,7 +535,7 @@ Hay un ejemplo de cada fichero en [`inventory.example/`](../inventory.example/RE
 ./deploy.sh apply backup  --env dev --limit vm    # changed=0
 ```
 
-En `vm`, con la función `svc` del paso 12, lanza una copia sin esperar a las 13:00 y mira el resultado:
+En `vm`, con la orden `svc` del paso 12, lanza una copia sin esperar a las 13:00 y mira el resultado:
 
 ```bash
 svc systemctl --user start dev-backup.service           # tarda unos segundos; sin salida si va bien
@@ -677,7 +673,7 @@ cat /var/lib/infra-podman/backup-status/dev-backup-copy.status   # result=ok y u
 
 ### 18.4 En producción, después del merge y del tag
 
-**Primero el servidor principal**, con su contraseña de sudo. Si no tienes allí la función `svc`, defínela como en el paso 12.
+**Primero el servidor principal**, con su contraseña de sudo. La orden `svc` la instala allí `apply base` (paso 12).
 
 ```bash
 ./deploy.sh secrets             --limit servidor

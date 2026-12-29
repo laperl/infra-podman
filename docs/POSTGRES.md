@@ -105,7 +105,7 @@ No hay red compartida entre aplicaciones: cada aplicación que se conecta tiene 
 
 ## 5. Cómo se conecta el operador
 
-- **Consola:** `svc podman exec -it <entorno>-pg-<instancia> psql -U <superusuario> -d postgres`, con la función `svc` de [`SETUP.md`](SETUP.md), paso 12. Entra por el socket, sin contraseña.
+- **Consola:** `svc podman exec -it <entorno>-pg-<instancia> psql -U <superusuario> -d postgres`, con la orden `svc` de [`SETUP.md`](SETUP.md), paso 12. Entra por el socket, sin contraseña.
 - **pgAdmin (R37):**
   - es una aplicación más de `svc_runner`, desplegada con Ansible en la fase 2;
   - tiene su propia red aislada hacia la instancia;
@@ -235,7 +235,7 @@ Solo cuando estés seguro: **no tiene vuelta atrás**, salvo restaurar una copia
 
 1. **En el repo de datos:** quita su línea `pg-main-superuser-password` de `infra_secrets` (`group_vars/all.yml`). Si no, `deploy.sh secrets` vuelve a crear su secreto. Haz un commit firmado.
 2. **En KeePassXC:** borra la entrada `<instalación>/pg-main-superuser-password`.
-3. **En la máquina**, como `svc_runner` (la función `svc` de [`SETUP.md`](SETUP.md), paso 12). Cada orden borra una cosa:
+3. **En la máquina**, como `svc_runner` (la orden `svc` de [`SETUP.md`](SETUP.md), paso 12). Cada orden borra una cosa:
    ```bash
    sudo rm ~svc_runner/.config/containers/systemd/prod-pg-main-data.volume   # la unidad del volumen
    sudo rm -f ~svc_runner/.config/containers/systemd/*-pg-main-net.network    # las redes de sus aplicaciones, si quedó alguna
