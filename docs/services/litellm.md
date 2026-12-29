@@ -166,7 +166,7 @@ litellm_instances:
 
 | Ajuste | Por defecto | Para qué |
 | --- | --- | --- |
-| `start_mode` | `always` | `manual` si solo la quieres cuando la arranques tú ([`README.md`](README.md), apartado 7) |
+| `start_mode` | `always` | `on_demand` si solo la quieres cuando la arranques tú ([`START_MODE.md`](../START_MODE.md)) |
 | `log_level` | `INFO` | Una línea por petición, sin prompts. Bájalo a `WARNING` si hay demasiados |
 | `request_timeout` | 600 s | El de LiteLLM es de 6000 s |
 | `graceful_shutdown` | 60 s | Deja terminar las respuestas en curso al parar; el `TimeoutStopSec` de la unidad va a la par |

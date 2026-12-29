@@ -84,6 +84,7 @@ Eres el ingeniero que implementa esta plataforma para un operador único. Eres e
     service_user/              # solo lee: carpeta, ids y entorno del usuario de servicio, para los demás roles
     quadlet_deploy/            # copia, valida y activa Quadlets
     user_units/                # instala o quita un temporizador de systemd del usuario de servicio
+    start_mode/                # la regla de quién arranca cada contenedor, antes de escribir nada (R72)
     tailscale_serve/           # expone puertos de la máquina por Tailscale (4.4)
     podman_secrets/            # exige los secretos de Podman que necesita un rol (4.5)
     postgres/  firefly/  ...   # un rol fino por servicio con sus plantillas
@@ -107,7 +108,7 @@ El rol `quadlet_deploy`, para cada servicio:
 4. Ejecuta `daemon-reload` y reinicia solo lo que cambió, mediante handlers con `ansible.builtin.systemd_service` y `scope: user`. Hay que gestionar `XDG_RUNTIME_DIR` al cambiar de usuario.
 5. Una red cuyo fichero cambia **se vuelve a crear**: Podman no modifica una red que ya existe, así que sin eso el cambio no tendría efecto. Para ello se paran y se arrancan los contenedores que la usan, y el `plan` lo anuncia. Una red que el rol ya no quiere se borra. Una red no guarda datos; un volumen sí, y nunca se toca así (R59).
 6. Al destruir un servicio, elimina el `.container` pero **nunca el `.volume`**, salvo purga explícita.
-7. Arranca y reinicia según el **modo de arranque** del contenedor (R72): `always` (por defecto), `manual` o `scheduled`. Solo `always` lleva `[Install]`. Un `apply` nunca arranca ni para uno `manual`.
+7. Arranca y reinicia según su **modo de arranque** (R72, [`START_MODE.md`](START_MODE.md)): `always` (por defecto) u `on_demand`, y `schedule` si es una tarea. Solo `always` lleva `[Install]`. Un `apply` no arranca lo que está en `on_demand` y parado. Lo que no vale se rechaza en el `plan`, antes de escribir nada.
 
 Un segundo `apply` sin cambios debe dar **cero cambios** (idempotencia).
 

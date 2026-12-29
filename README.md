@@ -12,6 +12,7 @@ Infraestructura de un operador único: servicios en contenedores Podman gestiona
 | Configurar la firma de tags y commits (una vez) | [`docs/SIGNING.md`](docs/SIGNING.md) |
 | Cómo está montada la plataforma: piezas, puertos y diagramas | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | El día a día: qué está en marcha, el estado de las copias, lanzarlas a mano, cómo se ve un sistema sano y cómo restaurar | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) |
+| Qué arranca solo, qué arrancas tú y qué se lanza a su hora: casos y diagramas | [`docs/START_MODE.md`](docs/START_MODE.md) |
 | Algo falla: busca el mensaje, su causa y qué hacer | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) |
 | Saber en qué fase estamos y qué queda pendiente | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | Ver qué secretos existen (sin valores) | [`docs/SECRETS_INVENTORY.md`](docs/SECRETS_INVENTORY.md) |

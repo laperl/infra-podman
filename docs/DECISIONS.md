@@ -794,19 +794,24 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 
 ### R72. Cada contenedor dice quién lo arranca: `start_mode`
 
-- **Decisión:** todo contenedor de la plataforma tiene un modo de arranque, y solo uno:
+- **Decisión:** todo contenedor y toda tarea de `svc_runner` tiene un modo de arranque, y solo hay dos:
   - **`always`** (por defecto): lo arrancan la máquina al encender y cada `apply`. Parado es una avería.
-  - **`manual`**: lo arranca el operador cuando lo necesita. Un `apply` nunca lo arranca ni lo para: parado, instala su unidad y baja su imagen; en marcha, lo reinicia si cambia y lo deja en marcha.
-  - **`scheduled`**: lo arranca un temporizador y termina solo (las copias). Lo fija el rol; el operador no puede ponerlo en una instancia.
-- **Dónde se escribe:** en la instancia, `start_mode: manual` (`<app>_instances`). Dentro del código, `quadlet_deploy_start_mode`, que sustituye a `quadlet_deploy_start`.
-- **Motivo:** lo pide el operador: un `apply` arrancó una LiteLLM de DEV que tenía parada, y pgAdmin solo lo quiere cuando lo usa. Parar algo a mano no deja constancia, y `check` no podía distinguirlo de una caída.
-- **Cómo, sin piezas nuevas:** son los casos de systemd: unidad con `[Install]`, sin él, o lanzada por un `.timer`. Con Quadlet no vale `systemctl enable` (ni `enabled:` de Ansible): sus unidades son generadas, y el generador aplica la sección `[Install]` del fichero ([manual de Podman 4.9](https://docs.podman.io/en/v4.9.0/markdown/podman-systemd.unit.5.html), «Enabling unit files»). `state: restarted` de `ansible.builtin.systemd_service` arranca también lo que está parado, así que el rol pregunta antes con `systemctl is-active`.
+  - **`on_demand`**: parado hasta que alguien lo pida: el operador, o un temporizador si es una tarea con `schedule`. Un `apply` no lo arranca.
+- **Servicio o tarea:** es una tarea si su unidad lleva `Type=oneshot`. Lo fija el rol, no el inventario. Un servicio no admite `schedule` (nadie lo pararía) y una tarea no admite `always` (termina).
+- **La fuente de la verdad es código:** `tests/lifecycle/start-mode/cases.yml` tiene todos los casos y el CI los ejecuta con systemd y Podman de verdad. La regla está en un solo sitio, `plugins/filter/start_mode.py`, y la aplica Ansible en el `plan` y en el `apply`, antes de escribir nada. La página [`START_MODE.md`](START_MODE.md) sale de esos casos. No se toca salvo que falle o aparezca un caso nuevo; entonces se para y se analiza con el operador.
+- **Motivo:** lo pide el operador: un `apply` arrancó una LiteLLM de DEV que tenía parada, y pgAdmin solo lo quiere cuando lo usa. Quiere una regla sin excepciones, igual para lo de hoy y lo de mañana, y que su comportamiento no dependa de la memoria de nadie.
+- **Cómo, sin piezas nuevas:** `[Install]` y el temporizador son cosas independientes en systemd. Con Quadlet no vale `systemctl enable` (ni `enabled:` de Ansible): sus unidades son generadas, y el generador aplica la sección `[Install]` del fichero ([manual de Podman 4.9](https://docs.podman.io/en/v4.9.0/markdown/podman-systemd.unit.5.html), «Enabling unit files»). `state: restarted` de `ansible.builtin.systemd_service` arranca también lo que está parado, así que el rol pregunta antes con `systemctl is-active`.
+- **Cómo lo hacen otros:** Nomad separa `service` de `batch` y solo deja que sea periódico lo segundo ([documentación](https://developer.hashicorp.com/nomad/docs/job-specification/periodic)).
+- **Aceptado por el operador:**
+  - Si a una tarea que lanzó su temporizador le llega otra vez su hora mientras trabaja, se repite una vez al terminar. Evitarlo pide `DeferReactivation=`, que no está en el systemd de Ubuntu 24.04.
+  - Una fecha única que ya pasó no bloquea los demás `apply` de su rol: se avisa.
 - **Descartado:**
-  - **Un sí/no (`autostart: false`):** no dice si lo lanza un temporizador, lo arranca el operador o está caído.
+  - **Tres valores (`always`, `manual`, `scheduled`):** la primera versión de esta decisión, del 2026-12-25. Permitía un `scheduled` sin temporizador; con el horario aparte, no se puede escribir.
+  - **Un `task_type` en el inventario:** repetiría lo que ya dice `Type=oneshot`, y podría contradecirlo.
   - **Que el `apply` respete cualquier cosa parada:** un servicio caído en producción se quedaría caído sin avisar.
-  - **Arrancar con la primera conexión (`on-demand`):** sin probar con Quadlet 4.9. Sería un valor más de `start_mode`; queda en el ROADMAP, solo para pgAdmin.
-- **Por partes:** primero LiteLLM y pgAdmin. Postgres y Firefly lo **rechazan** hasta tratar las copias diarias y las tareas programadas, que hoy los necesitan en marcha. El Data Importer también: no para con SIGTERM (Podman lo mata a los 10 s) y con SIGINT sale con el código 111, así que systemd da por fallo una parada normal (visto en `lifecycle`, 2026-12-25). Después, las piezas propias de la plataforma.
-- **Aprobada por:** el operador, el 2026-12-25.
+  - **Recordar si estaba en marcha antes de apagar:** Podman tampoco lo hace (`unless-stopped` es igual que `always`), y siempre parada es más previsible.
+- **Por partes:** aquí, la regla para todos, y `on_demand` en LiteLLM, pgAdmin, la observabilidad, el servidor de copias y onlydev. Postgres, Firefly y su Data Importer la cumplen con `always` y **rechazan** `on_demand` hasta sus PR ([`ROADMAP.md`](ROADMAP.md)).
+- **Aprobada por:** el operador, el 2026-12-25; con este modelo, el 2026-12-29.
 - **SPEC:** 4.2.
 
 ## 2026-12-29
