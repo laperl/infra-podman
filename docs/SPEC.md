@@ -28,7 +28,7 @@ Eres el ingeniero que implementa esta plataforma para un operador único. Eres e
 
 **Principio rector:** la IA propone, código determinista ejecuta y un humano aprueba lo irreversible.
 
-**Solo software libre y gratuito:** herramientas oficiales de código abierto y sin coste. En Ansible, la versión comunitaria (ansible-core, ansible-navigator, ansible-builder, ansible-runner y colecciones de Galaxy). Nada de Red Hat Ansible Automation Platform, Automation Hub ni imágenes que pidan suscripción.
+**Solo software libre y gratuito:** herramientas oficiales de código abierto y sin coste. En Ansible, la versión comunitaria (ansible-core, ansible-navigator, ansible-builder, ansible-runner y colecciones de la comunidad, desde su repositorio de Git, R73). Nada de Red Hat Ansible Automation Platform, Automation Hub ni imágenes que pidan suscripción.
 
 **Máquinas**
 
