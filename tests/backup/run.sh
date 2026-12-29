@@ -55,6 +55,25 @@ notify "$((good + 37 * 3600))"
 check "a good backup older than 36 h notifies" 'grep -q "hace más de 36 h" "$notified"'
 check "the notification is critical and from infra-podman" 'grep -q -- "--app-name=infra-podman --urgency=critical Backup" "$notified"'
 
+# The status is written by the service user and read in the operator's session: a value that
+# is not a number must never reach the shell's arithmetic, which would run a $(...) in it.
+cp "$status" "$work/good.status"
+for name in last_ok_epoch since_epoch max_age_hours; do
+  sed -e "/^$name=/d" -e "$([[ $name == since_epoch ]] && echo '/^last_ok_epoch=/d')" "$work/good.status" >"$status"
+  printf '%s=now[$(touch %s)]\n' "$name" "$work/executed" >>"$status"
+  notify "$((good + 3600))"
+  check "$name with a command inside: it is not run" '[[ ! -e $work/executed ]]'
+  check "$name with a command inside: notifies which file to look at, without its content" \
+    'grep -q "dev-backup: .*$name.*$status" "$notified" && ! grep -q "touch" "$notified"'
+  rm -f "$work/executed"
+done
+sed 's/^last_ok_epoch=/&0/' "$work/good.status" >"$status"
+notify "$((good + 3600))"
+check "a number with a leading zero is not valid either" 'grep -q "last_ok_epoch no es un número" "$notified"'
+cp "$work/good.status" "$status"
+notify "$((good + 3600))"
+check "with its numbers back, it does not notify" '[[ ! -s $notified ]]'
+
 rm "$status"
 notify "$(($(date +%s) + 3600))"
 check "no backup yet, just installed: no notification" '[[ ! -s $notified ]]'
@@ -205,6 +224,35 @@ printf 'exec myapp export dev-stopped tool\n' >"$conf/backup.d/ff-casa.conf"
 if prepare; then fail "an exec item on a stopped container stops the backup"; else pass "an exec item on a stopped container stops the backup"; fi
 printf 'unknown a b c\n' >"$conf/backup.d/ff-casa.conf"
 if prepare; then fail "an unknown kind of item stops the backup"; else pass "an unknown kind of item stops the backup"; fi
+
+# --- scripts/restore-db.sh --swap: the open connections, counted by the container ----------
+# Fake sudo, getent and id: only up to that count, before anything is restored. The rest runs
+# for real in the lifecycle workflow (check-operations.sh restore-script).
+rbin=$work/restore-bin
+mkdir -p "$rbin"
+cat >"$rbin/sudo" <<'FAKE'
+#!/usr/bin/env bash
+case "$*" in
+  *"s/^Image="*) echo "docker.io/restic/restic@sha256:0" ;;
+  *printenv*) echo postgres ;;
+  *pg_stat_activity*) printf '%s\n' "$FAKE_SESSIONS" ;;
+  *_restaurada* | *_antigua*) echo 0 ;;
+  *pg_database*) echo 1 ;;
+esac
+FAKE
+printf '#!/bin/sh\necho "svc_runner:x:990:990::/nonexistent:/bin/sh"\n' >"$rbin/getent"
+printf '#!/bin/sh\necho 990\n' >"$rbin/id"
+chmod +x "$rbin"/*
+swap_with() { # swap_with <what the container answers>: true when the script stops there
+  ! PATH=$rbin:$PATH FAKE_SESSIONS=$1 "$src/../../../scripts/restore-db.sh" --swap pg-main app >"$work/restore.log" 2>&1 </dev/null
+}
+check "restore-db --swap with connections open: stops and says how many" \
+  'swap_with 3 && grep -q "hay 3 conexiones a app" "$work/restore.log"'
+check "restore-db --swap: a command in the answer of the container is not run" \
+  'swap_with "db[\$(touch $work/executed)]" && [[ ! -e $work/executed ]]'
+check "and it says the answer is not a number, without showing it" \
+  'grep -q "no es un número" "$work/restore.log" && ! grep -q touch "$work/restore.log"'
+rm -f "$work/executed"
 
 if [[ $failures -gt 0 ]]; then
   echo "$failures backup test(s) failed"
