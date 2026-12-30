@@ -197,7 +197,7 @@ cat >"$bin/podman" <<'FAKE'
 case "$1 $2" in
   "volume export") [[ $3 == dev-gone ]] && exit 125; echo "tar of $3" ;;
   "container inspect") [[ ${*: -1} == dev-stopped ]] && echo false || echo true ;;
-  "healthcheck run") [[ $3 == dev-pg-main ]] ;;
+  "healthcheck run") cat >/dev/null; [[ $3 == dev-pg-main ]] ;; # as the real one, it reads its input
   "exec dev-pg-main") [[ $3 == psql ]] && echo ff_casa || echo "ran: $*" ;;
   "exec "*) shift; echo "ran: $*" ;;
   *) exit 1 ;;
@@ -235,8 +235,9 @@ if prepare; then fail "an unknown kind of item stops the backup"; else pass "an 
 
 # PostgreSQL: the unit starts it (R74), and here it waits until it is healthy.
 rm "$conf/backup.d/"*.conf
-printf 'pg pg-main dev-pg-main\n' >"$conf/backup.conf"
+printf 'pg pg-main dev-pg-main\nfile infra-podman data-repo %s\n' "$work/bundle" >"$conf/backup.conf"
 prepare || true
+check "what comes after PostgreSQL in the list is copied too" '[[ -f $staging/infra-podman/files/data-repo/bundle ]]'
 check "a healthy PostgreSQL is dumped: its databases and its roles" \
   '[[ -s $staging/pg-main/pgdump/ff_casa/ff_casa.dump && -s $staging/pg-main/pgdump/_roles/roles.sql ]]'
 printf 'pg pg-sick dev-pg-sick\n' >"$conf/backup.conf"

@@ -57,7 +57,7 @@ dump_instance() { # dump_instance <app> <container>
   # Retired, and still in backup.conf: it will never start, so there is nothing to wait for.
   systemctl --user cat "$container.service" >/dev/null 2>&1 \
     || fail "$container no está instalado y la copia lo sigue esperando. Si lo has retirado, quítalo del inventario y aplica el playbook backup."
-  until podman healthcheck run "$container" >/dev/null 2>&1; do
+  until podman healthcheck run "$container" </dev/null >/dev/null 2>&1; do
     ((SECONDS < deadline)) || fail "$container no está sano tras esperar $wait_seconds s: no se pueden volcar sus bases."
     sleep 3
   done
@@ -106,9 +106,11 @@ exec_command() { # exec_command <app> <name> <container> <command...>
     || fail "la orden de la copia $name de $container ha fallado: $*"
 }
 
+# The list on its own descriptor: a command that reads its input would take the items left, and
+# the backup would end well without them.
 read_items() { # read_items <file>
   local kind app a b words
-  while read -r kind app a b; do
+  while read -r kind app a b <&3; do
     case $kind in
       '' | '#'*) continue ;;
       pg) dump_instance "$app" "$a" ;;
@@ -120,7 +122,7 @@ read_items() { # read_items <file>
         ;;
       *) fail "línea desconocida en $1: $kind" ;;
     esac
-  done <"$1"
+  done 3<"$1"
 }
 
 read_items "$conf"
