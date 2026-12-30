@@ -197,11 +197,19 @@ cat >"$bin/podman" <<'FAKE'
 case "$1 $2" in
   "volume export") [[ $3 == dev-gone ]] && exit 125; echo "tar of $3" ;;
   "container inspect") [[ ${*: -1} == dev-stopped ]] && echo false || echo true ;;
+  "healthcheck run") [[ $3 == dev-pg-main ]] ;;
+  "exec dev-pg-main") [[ $3 == psql ]] && echo ff_casa || echo "ran: $*" ;;
   "exec "*) shift; echo "ran: $*" ;;
   *) exit 1 ;;
 esac
 FAKE
 chmod +x "$bin/podman"
+# A fake systemctl: every unit is installed but dev-pg-gone.
+cat >"$bin/systemctl" <<'FAKE'
+#!/usr/bin/env bash
+[[ $* == "--user cat "* && $* != *" dev-pg-gone.service" ]]
+FAKE
+chmod +x "$bin/systemctl"
 conf=$HOME/.config/infra-podman/backup
 # shellcheck disable=SC2034  # used by the checks below, evaluated later
 staging=$state/staging
@@ -224,6 +232,21 @@ printf 'exec myapp export dev-stopped tool\n' >"$conf/backup.d/ff-casa.conf"
 if prepare; then fail "an exec item on a stopped container stops the backup"; else pass "an exec item on a stopped container stops the backup"; fi
 printf 'unknown a b c\n' >"$conf/backup.d/ff-casa.conf"
 if prepare; then fail "an unknown kind of item stops the backup"; else pass "an unknown kind of item stops the backup"; fi
+
+# PostgreSQL: the unit starts it (R74), and here it waits until it is healthy.
+rm "$conf/backup.d/"*.conf
+printf 'pg pg-main dev-pg-main\n' >"$conf/backup.conf"
+prepare || true
+check "a healthy PostgreSQL is dumped: its databases and its roles" \
+  '[[ -s $staging/pg-main/pgdump/ff_casa/ff_casa.dump && -s $staging/pg-main/pgdump/_roles/roles.sql ]]'
+printf 'pg pg-sick dev-pg-sick\n' >"$conf/backup.conf"
+if INFRA_BACKUP_WAIT_SECONDS=1 prepare; then fail "one that never gets healthy stops the backup"; else pass "one that never gets healthy stops the backup"; fi
+check "and the reason says which one and how long it waited" 'grep -q "dev-pg-sick no está sano tras esperar 1 s" "$state/prepare-error"'
+printf 'pg pg-gone dev-pg-gone\n' >"$conf/backup.conf"
+# shellcheck disable=SC2034  # used by the check below, evaluated later
+before=$SECONDS
+if prepare; then fail "a retired one stops the backup"; else pass "a retired one stops the backup"; fi
+check "at once, saying that it is not installed" '((SECONDS - before < 30)) && grep -q "dev-pg-gone no está instalado" "$state/prepare-error"'
 
 # --- scripts/restore-db.sh --swap: the open connections, counted by the container ----------
 # Fake sudo, getent and id: only up to that count, before anything is restored. The rest runs

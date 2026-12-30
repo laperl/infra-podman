@@ -117,7 +117,10 @@ Los mensajes que empiezan por «La copia de … ha fallado» salen en el aviso d
 | Lo que ves | Por qué | Qué hacer |
 | --- | --- | --- |
 | `Missing Podman secrets on …: prod-backup-restic-password` | Falta la clave de restic en esa máquina | `./deploy.sh secrets --limit laptop` (entrada `backup-restic-password`) |
-| `prod-pg-main no está en marcha: no se pueden volcar sus bases.` | Postgres estaba parado a la hora de la copia | `svc systemctl --user start prod-pg-main.service` y `svc systemctl --user start prod-backup.service` |
+| `prod-pg-main no está sano tras esperar 300 s: no se pueden volcar sus bases.` | La copia lo arranca si está parado, pero no ha llegado a funcionar | Mira por qué (apartado 5): `sudo journalctl _SYSTEMD_USER_UNIT=prod-pg-main.service -n 50`. Después, `svc systemctl --user start prod-backup.service` |
+| `prod-pg-… no está instalado y la copia lo sigue esperando.` | Has retirado esa instancia y la copia aún la tiene en su lista | Quítala del inventario y `./deploy.sh apply backup --limit laptop` |
+| `Another backup was already running and has not ended in 2h.` | Un `apply` necesitaba una copia y otra llevaba demasiado en marcha. No ha cambiado nada | Mira qué hace: `sudo journalctl _SYSTEMD_USER_UNIT=prod-backup.service -n 100`. Cuando termine, repite el `apply` |
+| `AVISO: … cambia de imagen SIN copia previa` | Un `apply` la paró por no estar sana y sigue parada | Si vuelves a la versión anterior, sigue. Si pones una nueva, lanza antes una copia ([`IMAGE_UPDATES.md`](IMAGE_UPDATES.md), apartado 6) |
 | `el rol backup no puede leer la lista de bases de …` | Al rol `backup` le falta algo en Postgres | `./deploy.sh apply postgres --limit laptop` (lo repone) y repite la copia |
 | `no existe o no se puede leer …/infra-podman-data.bundle` | No está la copia del repo de datos que deja `deploy.sh` | Haz un `./deploy.sh plan` correcto cualquiera: al terminar la deja. Después repite la copia |
 | `deploy.sh: AVISO: no se ha podido dejar la copia del repo de datos en …` | `deploy.sh` no puede escribir en `/var/lib/infra-podman/data-repo` | `ls -ld /var/lib/infra-podman/data-repo`: tiene que ser tuyo. Si no, `./deploy.sh apply backup --limit laptop` |

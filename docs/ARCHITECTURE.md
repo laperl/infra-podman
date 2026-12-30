@@ -181,7 +181,7 @@ flowchart TD
 - **`secrets`** no usa ansible-navigator: lanza la imagen con `podman run -i` y le pasa la contraseña maestra y la de sudo por la entrada estándar. Nunca van en argumentos, variables guardadas ni ficheros (R11, R29).
 - **`plan` y `apply`** usan ansible-navigator, que pide la contraseña de sudo en tu terminal (R24). Como cada máquina tiene la suya, en prod va siempre `--limit`.
 - **Si un healthcheck no pasa**, Ansible para ese servicio y te avisa. Nunca vuelve atrás de imagen solo (D11).
-- **Antes de cambiar la imagen de Postgres**, el rol `postgres` lanza un backup (`reason=pre-upgrade`) y espera. Si falla, no cambia nada.
+- **Antes de cambiar la imagen de Postgres**, el rol `postgres` lanza un backup (`reason=pre-upgrade`) y espera, también si Postgres está parado. Si falla, no cambia nada.
 
 | Playbook | Portátil | Servidor principal | VM DEV |
 | --- | --- | --- | --- |

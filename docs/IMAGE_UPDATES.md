@@ -81,8 +81,8 @@ Lo que hace cada aplicación sola al cambiar de imagen:
 
 | Aplicación | Antes del cambio | Si no queda sana |
 | --- | --- | --- |
-| Postgres | Una copia (`reason=pre-upgrade`); si falla, no cambia la imagen | Ansible la para y no vuelve atrás solo |
-| Firefly III | Una copia de su base (`reason=pre-upgrade`); si falla, no cambia la imagen | Ansible la para y no vuelve atrás solo |
+| Postgres | Una copia (`reason=pre-upgrade`), también si está parado; si falla, no cambia la imagen | Ansible la para y no vuelve atrás solo |
+| Firefly III | Una copia de su base (`reason=pre-upgrade`), también si está parado; si falla, no cambia la imagen | Ansible la para y no vuelve atrás solo |
 | pgAdmin 4 | Nada: perder su volumen cuesta poco ([`services/pgadmin.md`](services/pgadmin.md), apartado 6) | Ansible la para y no vuelve atrás solo |
 | Backup (restic) | Nada | La copia siguiente falla y te avisa el escritorio |
 
@@ -91,6 +91,25 @@ Lo que hace cada aplicación sola al cambiar de imagen:
 1. **Ansible para el servicio, pero no vuelve atrás solo.** Sus logs: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md), en el apartado de esa aplicación.
 2. **Vuelve a la versión anterior:** saca el tag anterior (`git checkout v<anterior>`) y `plan` y `apply` de esa aplicación ([`WORKFLOW.md`](WORKFLOW.md), paso 6).
 3. **Si la versión nueva ya migró la base,** la anterior puede no arrancar con ella. Restaura la copia `pre-upgrade` ([`OPERATIONS.md`](OPERATIONS.md), apartado 5.1) y después aplica la versión anterior.
+
+**Al volver atrás no se hace otra copia** si el `apply` paró la aplicación por no estar sana y sigue parada: la buena es la que se hizo antes de cambiar la imagen, y otra del mismo día la sustituiría. El `plan` y el `apply` lo dicen: `AVISO: … cambia de imagen SIN copia previa`.
+
+**No actualices algo que ya estaba parado por un fallo.** Ejemplo:
+
+| Hora | Qué pasa |
+| --- | --- |
+| 13:00 | Copia diaria |
+| 17:00 | Apuntas 5 gastos en Firefly |
+| 18:00 | Un `apply` con un ajuste mal puesto: Firefly no queda sano y se para |
+| 18:30 | Sin arreglarlo, aplicas una versión nueva: sale el `AVISO`, porque no hay copia previa |
+
+Si esa versión cambia la base y sale mal, pierdes los 5 gastos. Arréglalo primero o, si ves el `AVISO` en el `plan`, lanza antes una copia:
+
+```bash
+svc systemctl --user start prod-backup.service
+```
+
+Lo mismo si después del fallo la arrancaste y la paraste a mano, sin otro `apply`.
 
 ## 7. El canario
 

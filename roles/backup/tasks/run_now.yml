@@ -50,7 +50,40 @@
     msg: "{{ backup_now_plan_msg }}"
   when: ansible_check_mode
 
-# Tagged with its reason (pre-upgrade, pre-drop): its own retention group, so a daily run
+# One that is already running began before, maybe without the last data, and has its own
+# reason: starting it again would only join it. It ends first, and then ours runs.
+- name: Wait for a backup that is already running
+  ansible.builtin.command:
+    argv:
+      - timeout
+      - "{{ backup_timeout }}"
+      - sh
+      - -c
+      - |
+        while :; do
+          case $(systemctl --user show --property=ActiveState --value "$1") in inactive | failed) exit 0 ;; '') exit 1 ;; esac
+          sleep 2
+        done
+      - sh
+      - "{{ backup_name }}.service"
+  environment: "{{ service_user_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  register: backup_now_wait
+  changed_when: false
+  failed_when: backup_now_wait.rc not in [0, 124]
+  when: not ansible_check_mode
+
+- name: Stop if it does not end (nothing is changed)
+  ansible.builtin.assert:
+    that: backup_now_wait.rc == 0
+    fail_msg: >-
+      {{ backup_now_failed_msg }} Another backup was already running and has not ended in
+      {{ backup_timeout }}. Logs: sudo journalctl _SYSTEMD_USER_UNIT={{ backup_name }}.service -n 100
+    quiet: true
+  when: not ansible_check_mode
+
+# After the wait: the one that was running would have taken it. Tagged with its reason (pre-upgrade, pre-drop): its own retention group, so a daily run
 # never removes it. files/backup-prepare.sh reads this file and deletes it.
 - name: Mark the reason of the next backup
   ansible.builtin.copy:

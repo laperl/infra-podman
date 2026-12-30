@@ -855,6 +855,9 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **Aceptado por el operador:**
   - Si paró Firefly y después falla el importador, systemd reinicia el importador, y con él Firefly.
   - Un `apply` que reinicia Firefly corta la tarea que esté trabajando dentro. Se ve como error.
+- **La copia diaria arranca los Postgres que vuelca**, con `Wants=` y `After=`. Espera en `backup-prepare.sh`, y no en su unidad, para que el fallo diga qué Postgres no ha llegado: 5 minutos como mucho. Uno retirado falla enseguida.
+- **La copia previa a un cambio de imagen (D11) se hace también con la aplicación parada:** se compara con la imagen de la unidad instalada. Si un `apply` la paró por no estar sana y sigue parada, no se copia, y el `plan` y el `apply` lo avisan: otra copia el mismo día sustituiría a la buena (R28), y en Postgres habría que arrancar la imagen mala.
+- **Un `apply` que necesita una copia no se une a otra ya en marcha:** la espera, como mucho `backup_timeout` (2 h), y hace la suya.
 - **Descartado: parar solo lo que nadie usa.** `always` y `on_demand` dicen quién arranca, no quién para. systemd no distingue quién arrancó algo, así que apagaría también lo que abre el operador; evitarlo pedía un interruptor por servicio y una unidad de gracia. Y ahorra poco: lo que más ocupa (pgAdmin, unos 240 MB) ya lo abre y lo cierra él. Con ello se descartan `StopWhenUnneeded=`, un `.target` como interruptor, «úsalo y déjalo como estaba» y la activación por socket (`systemd-socket-proxyd`).
 - **Aprobada por:** el operador, el 2026-12-30.
 - **SPEC:** 4.2 y 4.3.

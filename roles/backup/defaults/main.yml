@@ -59,6 +59,8 @@ backup_copy_schedule: ""
 backup_memory: 1g
 backup_cpus: "2"
 backup_pids_limit: 500
+# How long a backup may take, and how long an apply that needs one waits for another already
+# running (tasks/run_now.yml). One number and one unit, that systemd and timeout both read: 2h, 90m.
 backup_timeout: 2h
 
 # Paths shared with deploy.sh and the operator's notifier. Do not override.

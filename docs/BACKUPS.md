@@ -53,6 +53,7 @@ Solo hay **dos formas** de copiar algo:
 | **Un volumen** | Copia un volumen entero desde fuera, con `podman volume export` | Ficheros: adjuntos, subidas. Funciona con el contenedor parado |
 
 - **Postgres va siempre**, sin configurar nada: es la forma «orden», ya preparada, que lanza un `pg_dump` por cada base. Así cada base tiene su propia copia y se restaura sola.
+- **Si un Postgres está parado, la copia lo arranca** y lo deja en marcha (R74). Espera hasta 5 minutos a que esté sano; si no llega, la copia falla y dice cuál es.
 - **Lo demás lo activas tú, por instancia**, con `backup:` y los nombres que ofrece cada aplicación ([`services/README.md`](services/README.md), apartado 8). Puedes activar varios. Sin `backup:`, de esa aplicación solo se copia su base.
 - **En el portátil, además, tu repo de datos** (`backup_data_repo`).
 - **Cómo llega a los datos:** con Podman, desde fuera, como dueño de los contenedores. No usa la red, así que da igual que la aplicación esté en una red interna o sin red.
@@ -89,6 +90,8 @@ svc podman run --rm --network=none --security-opt label=disable -v prod-backup-r
 ```bash
 svc podman system df -v | grep prod-backup-repo
 ```
+
+**Antes de un cambio de imagen, un borrado o una purga**, el `apply` hace una copia de ese momento. Si ya hay otra en marcha, espera a que termine, como mucho 2 h, y después hace la suya. Si no puede, no cambia nada.
 
 ## 6. Retención: cuánto se guarda
 

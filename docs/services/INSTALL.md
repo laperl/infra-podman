@@ -287,7 +287,7 @@ Hace esto, en orden:
 
 Las demás instancias siguen igual, y su base todavía no se toca.
 
-**Si solo quieres pararla y conservar sus datos**, usa `--retire <instancia>` en lugar de `--purge`: hace solo el punto 1.
+**Si solo quieres pararla y conservar sus datos**, usa `--retire <instancia>` en lugar de `--purge`: hace solo el punto 1. **Antes de volver a ponerla**, lanza una copia (`svc systemctl --user start <entorno>-backup.service`): si entretanto la imagen es más nueva, cambia la base al arrancar, y el `apply` no hace la copia previa de algo que no está instalado.
 
 **No ejecutes otro `apply firefly` hasta el paso 2.** Mientras siga declarada en el fichero, un `apply` sin `--retire` ni `--purge` la vuelve a crear.
 
@@ -350,7 +350,7 @@ Y **en seguida**:
 ```bash
 ./deploy.sh apply backup --env <entorno> --limit <máquina>
 ```
-La copia diaria vuelca todas las instancias declaradas. Hasta este `apply` sigue intentando volcar la retirada, y falla con `<entorno>-pg-<postgres> no está en marcha`.
+La copia diaria vuelca todas las instancias declaradas. Hasta este `apply` sigue intentando volcar la retirada, y falla con `<entorno>-pg-<postgres> no está instalado…`.
 
 **4. Borrar sus datos, su configuración y su secreto en la máquina, y su entrada de KeePassXC.** Son las órdenes de [`POSTGRES.md`](../POSTGRES.md), apartado 7, «Borrar del todo una instancia retirada», pasos 2 y 3. **Sin vuelta atrás.**
 

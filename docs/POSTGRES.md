@@ -38,7 +38,7 @@ Estos parámetros solo se fijan al crear la base por primera vez. Cambiarlos des
 - solo lee: no puede modificar ni borrar nada;
 - los backups lo usan para volcar **todas** las bases de cada instancia, una a una, y los roles sin sus contraseñas (fase 1e1).
 
-**Cambio de imagen:** antes de reiniciar una instancia con una imagen nueva, el `apply` hace un backup (`reason=pre-upgrade`) y se para si falla (D11).
+**Cambio de imagen:** antes de reiniciar una instancia con una imagen nueva, el `apply` hace un backup (`reason=pre-upgrade`), también si está parada, y se para si falla (D11). La excepción, al volver atrás: [`IMAGE_UPDATES.md`](IMAGE_UPDATES.md), apartado 6.
 
 **Contenedor endurecido** (el mismo que el operador ya usaba con Podman; comprobado con Podman 4.9 en `lifecycle`):
 - `ReadOnly=true`, con `Tmpfs` para `/var/run/postgresql` y `/tmp`;
@@ -227,7 +227,7 @@ Para ese contenedor y quita su servicio, pero **conserva el volumen con los dato
 ```
 ./deploy.sh apply backup --limit <máquina>
 ```
-La copia diaria vuelca todas las instancias declaradas. Hasta este `apply`, sigue intentando volcar la retirada y falla con `prod-pg-<instancia> no está en marcha`.
+La copia diaria vuelca todas las instancias declaradas. Hasta este `apply`, sigue intentando volcar la retirada y falla con `prod-pg-<instancia> no está instalado…`.
 
 #### Borrar del todo una instancia retirada
 

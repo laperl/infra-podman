@@ -62,6 +62,20 @@ def waits_for(unit: str, variable: str) -> bool:
     return bool(re.search(r"^ExecStartPre=.*until podman healthcheck run \{\{ " + variable + r" \}\} ", unit, flags=re.M))
 
 
+def waits_in_its_script(role: str, unit: str) -> bool:
+    """The same wait, in the script of its own role that the unit runs in ExecStartPre=: the one of
+    the backup, that says which PostgreSQL did not answer. Only a line that runs, not a comment."""
+    for name in re.findall(r"^ExecStartPre=\{\{ " + role + r"_scripts_dir \}\}/([a-z-]+\.sh)$", unit, flags=re.M):
+        script = (REPO / "roles" / role / "files" / name).read_text()
+        if script_waits(script):
+            return True
+    return False
+
+
+def script_waits(script: str) -> bool:
+    return bool(re.search(r'^[ \t]*until podman healthcheck run "\$container" ', script, flags=re.M))
+
+
 def tasks_of_the_platform() -> list[tuple[str, Path]]:
     """Every task (Type=oneshot) of every role, with its role."""
     found = []
@@ -181,7 +195,22 @@ class AppContract(unittest.TestCase):
                 for short, (kind, variable) in needs(role, unit).items():
                     self.assertEqual(kind, "Wants")
                     self.assertIn(f"\nAfter={{{{ {variable} }}}}.service\n", unit)
-                    self.assertTrue(waits_for(unit, variable), f"it does not wait for {short} (SPEC 4.3)")
+                    self.assertTrue(waits_for(unit, variable) or waits_in_its_script(role, unit),
+                                    f"it does not wait for {short} (SPEC 4.3)")
+
+    def test_a_script_without_the_wait_is_noticed(self) -> None:
+        script = (REPO / "roles/backup/files/backup-prepare.sh").read_text()
+        unit = (REPO / "roles/backup/templates/backup.container.j2").read_text()
+        self.assertTrue(waits_in_its_script("backup", unit))
+        self.assertTrue(script_waits(script))
+        without = re.sub(r"^[ \t]*until podman healthcheck.*$", "", script, flags=re.M)
+        self.assertNotEqual(without, script)
+        self.assertFalse(script_waits(without))
+        self.assertFalse(script_waits(re.sub(r"^([ \t]*)(until podman healthcheck)", r"\1# \2", script, flags=re.M)))
+        # A unit that runs no script has to wait by itself, as the tasks of Firefly.
+        self.assertFalse(waits_in_its_script("backup", re.sub(r"^ExecStartPre=.*$", "", unit, flags=re.M)))
+        cron = (REPO / "roles/firefly/templates/firefly-cron.service.j2").read_text()
+        self.assertFalse(waits_in_its_script("firefly", cron))
 
     def test_the_graph_of_the_page_is_the_real_one(self) -> None:
         # Every application, also the ones that need nobody, and every task that needs something:
