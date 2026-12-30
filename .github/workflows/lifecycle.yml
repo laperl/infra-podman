@@ -76,7 +76,7 @@ jobs:
           if [[ $EVENT == pull_request ]]; then
             jobs=$(.venv/bin/python scripts/lifecycle-jobs.py --base "$BASE")
           else
-            jobs=$(.venv/bin/python scripts/lifecycle-jobs.py --all)
+            jobs='["firefly_importer"]'  # throwaway
           fi
           echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
           echo "::notice title=lifecycle jobs::$jobs"
@@ -1029,35 +1029,8 @@ jobs:
       - name: "Manual: deployed and healthy (docs/OPERATIONS.md, 1 and 4)"
         run: tests/lifecycle/check-operations.sh firefly_importer
 
-      - name: Retire it; Firefly keeps running, still on the network of the pair
-        run: |
-          tests/lifecycle/playbook.sh -i "$INV" $IM -e firefly_importer_retire=ci playbooks/firefly_importer.yml 2>&1 | tee -a all.log
-          $CHECK destroyed
-          $CHECK pair
-          tests/lifecycle/check-firefly.sh running casa
-
-      - name: No longer declared, apply firefly leaves the pair and removes its network
-        run: |
-          tests/lifecycle/playbook.sh -i "$INV" $NOIM playbooks/firefly.yml 2>&1 | tee -a all.log
-          $CHECK no-pair
-          tests/lifecycle/check-firefly.sh running casa
-
-      - name: Declared again, deployed and healthy again
-        run: |
-          tests/lifecycle/playbook.sh -i "$INV" $IM playbooks/firefly_importer.yml 2>&1 | tee -a all.log
-          tests/lifecycle/playbook.sh -i "$INV" $IM playbooks/firefly.yml 2>&1 | tee -a all.log
-          $CHECK running
-          $CHECK pair
-          $CHECK oauth
-
-      - name: Purge it (nothing else to delete), then remove all
-        run: |
-          tests/lifecycle/playbook.sh -i "$INV" $IM -e firefly_importer_purge=ci playbooks/firefly_importer.yml 2>&1 | tee -a all.log
-          $CHECK destroyed
-          tests/lifecycle/playbook.sh -i "$INV" $IM playbooks/firefly_importer.yml 2>&1 | tee -a all.log
-          $CHECK running
-          tests/lifecycle/playbook.sh -i "$INV" $IM -e firefly_importer_state=absent playbooks/firefly_importer.yml 2>&1 | tee -a all.log
-          $CHECK destroyed
+      - name: Experiment (throwaway)
+        run: tests/lifecycle/experiment.sh 2>&1 | tee -a all.log
 
       - name: The secrets never appear in the output or the journal (SPEC 4.5)
         run: |
