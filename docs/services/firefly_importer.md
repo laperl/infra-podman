@@ -154,7 +154,7 @@ Así se usa, banco a banco. Las pantallas son las del importer v2.3.5 y la [guí
 4. Convierte, envía y lee el informe. Puedes solapar periodos: lo que ya estaba se salta (apartado 6.6).
 5. Si cambiaste algo de la configuración, descarga el JSON nuevo y sustituye el antiguo.
 6. **Borra el CSV de tu carpeta de descargas:** es un extracto bancario, y lo que necesitas ya está en Firefly y en el JSON.
-7. Cierra la pestaña. Si quieres cerrar la sesión en el momento, abre `/flush`. El contenedor sigue en marcha. Con `on_demand`, si quieres pararlo: `svc systemctl --user stop prod-ffimport-<instancia>.service`. **Una importación a medias se corta.**
+7. Cierra la pestaña. Si quieres cerrar la sesión en el momento, abre `/flush`. El contenedor sigue en marcha. Con `on_demand`, si quieres pararlo: `svc systemctl --user stop prod-ffimport-<instancia>.service`. **Una importación a medias se corta.** Si lo paras en sus primeros segundos, mientras arranca, queda con error (137), sin más consecuencia ([`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md), apartado 13).
 
 ### 6.4. Dónde guardar los JSON
 
