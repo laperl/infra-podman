@@ -30,7 +30,7 @@ Fuentes de lo que dice este documento:
 | Primer arranque | Sin base, sin migraciones y sin tareas programadas. Después, una vez: el cliente OAuth en Firefly (apartado 6.1) |
 | Recursos | 512 MB, 1 CPU y 200 procesos. Medido en DEV el 2026-11-19: 86 MB y 12 procesos en reposo; 115 MB y 15 procesos importando |
 | Lanzador | «Firefly Importer (<instancia>)» en el menú de Sway (rofi `drun`, R47): todo se maneja desde la web |
-| ¿Siempre en marcha? | Arranca con la máquina, como las demás, aunque se use de vez en cuando. «Arrancar al usar» sigue en el [`ROADMAP.md`](../ROADMAP.md) |
+| ¿Quién la arranca? | Lo dice su `start_mode`: `always` (por defecto), la máquina al encender; `on_demand`, tú, que es lo normal si importas de vez en cuando ([`START_MODE.md`](../START_MODE.md)). Al arrancar enciende también los Firefly de su `connects_to` |
 | Lo que no encaja | Nada |
 
 ## 2. Red: sin salida a internet
@@ -41,6 +41,7 @@ Fuentes de lo que dice este documento:
   - **Con varios,** el importer te pregunta en cada sesión a cuál conectarse (dirección interna, dirección en tu navegador y Client ID). Para cambiar de Firefly, cierras la sesión con `/flush`.
 - **Añadir o quitar un Firefly reinicia el importer y ese Firefly** una vez, al cambiar sus redes. Hacen falta los dos `apply`, en cualquier orden: `apply firefly_importer` y `apply firefly` ([`NETWORK.md`](../NETWORK.md), apartado 6).
 - **`providers: [firefly]`** es un tipo de proveedor nuevo: hasta ahora solo existía `postgres`. No cambia nada en marcha. Hace que el contrato diga la verdad, porque sin un Firefly el importer no sirve para nada. Lo que de verdad para el `plan` si falta es la comprobación del rol: «al menos un `ff-*` en `connects_to`». Supone una línea en `tests/unit/test_app_contract.py` (`PROVIDERS`), la fila del apartado 9 de [`README.md`](README.md) y el «Hoy» de R56 en [`DECISIONS.md`](../DECISIONS.md). Va en el PR del rol.
+- **Al arrancar enciende sus Firefly** si están parados, solo los de su `connects_to`, y se quedan encendidos (R74). Entonces tarda lo que tarde Firefly en arrancar: unos segundos, o hasta 5 minutos si su Postgres no responde. Si paras uno, el importer sigue en marcha y da error hasta que vuelva.
 - **Se llega solo desde la propia máquina**, por un puerto en `127.0.0.1`, como Firefly y pgAdmin.
 - **Lo que pediría tu navegador:** `egress` limita al contenedor, no a tu navegador. En el código, la interfaz carga sus estilos y scripts desde el propio importer (`resources/views/v2/layout/v2.blade.php`, con Vite), y la analítica Matomo solo se activa con `TRACKER_*`, que se dejan vacías. Comprobado en DEV con la pestaña «Red» del navegador: solo peticiones a `127.0.0.1`.
 
@@ -81,6 +82,7 @@ Todas las opciones: el [`.env.example` de la v2.3.5](https://github.com/firefly-
 | `ignore_duplicate_errors` (`IGNORE_DUPLICATE_ERRORS`) | `false` | Con `false`, el informe final lista los duplicados que se saltó. Con `true` no sabrías si algo falló por ser duplicado: el propio fichero lo advierte |
 | `connection_timeout` (`CONNECTION_TIMEOUT`) | `31.41` | Segundos que espera a Firefly en cada petición |
 | `log_level` (`LOG_LEVEL`) | `notice` | Detalle del registro. `debug` deja en el journal datos de tus movimientos: solo para depurar y un rato |
+| `start_mode` | `always` | `on_demand` si solo lo quieres cuando lo arranques tú ([`START_MODE.md`](../START_MODE.md)) |
 | `memory`, `cpus`, `pids_limit` | `512m`, `1`, `200` | Límites |
 | `launcher`, `launcher_name`, `launcher_command` | sí, «Firefly Importer (<instancia>)», `[xdg-open]` | Su lanzador |
 | `image` | `firefly_importer_image` | Otra de `images.yml`, para probar una versión |
@@ -152,7 +154,7 @@ Así se usa, banco a banco. Las pantallas son las del importer v2.3.5 y la [guí
 4. Convierte, envía y lee el informe. Puedes solapar periodos: lo que ya estaba se salta (apartado 6.6).
 5. Si cambiaste algo de la configuración, descarga el JSON nuevo y sustituye el antiguo.
 6. **Borra el CSV de tu carpeta de descargas:** es un extracto bancario, y lo que necesitas ya está en Firefly y en el JSON.
-7. Cierra la pestaña. Si quieres cerrar la sesión en el momento, abre `/flush`. El contenedor sigue en marcha: no hay que pararlo.
+7. Cierra la pestaña. Si quieres cerrar la sesión en el momento, abre `/flush`. El contenedor sigue en marcha. Con `on_demand`, si quieres pararlo: `svc systemctl --user stop prod-ffimport-<instancia>.service`. **Una importación a medias se corta.** Si lo paras en sus primeros segundos, mientras arranca, queda con error (137), sin más consecuencia ([`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md), apartado 13).
 
 ### 6.4. Dónde guardar los JSON
 

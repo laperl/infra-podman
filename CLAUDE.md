@@ -16,7 +16,7 @@ Lee `docs/SPEC.md` antes de cualquier tarea. Es la fuente de verdad: lo que no e
 - **Solo software libre y gratuito.** Ansible comunitario; nada de Automation Platform, Automation Hub ni imágenes con suscripción.
 - **Skills de terceros: ninguna salvo que sea imprescindible** (R71). Antes de descargar o instalar una, di al operador cuál, de dónde viene y qué ejecuta, y espera a que lo apruebe. Las skills del repo las comprueba `tests/unit/test_skills.py`.
 - **Nunca se adapta un test para que pase.** Si un test falla, se cambia el código hasta que lo pase. Si crees que lo que está mal es el test, para y pregunta al operador.
-- **Quién arranca cada contenedor (`start_mode`) y cada temporizador no se toca** (R72, `docs/START_MODE.md`). Lo decide el código: la fuente de la verdad es `tests/lifecycle/start-mode/cases.yml`, y no lo que recuerdes. Si algo se comporta de otra forma o aparece un caso que no está, para y analízalo con el operador antes de escribir nada.
+- **Quién arranca cada contenedor (`start_mode`) y cada temporizador no se toca** (R72 y R74, `docs/START_MODE.md`). Lo decide el código: la fuente de la verdad es `tests/lifecycle/start-mode/cases.yml`, y no lo que recuerdes. Si algo se comporta de otra forma o aparece un caso que no está, para y analízalo con el operador antes de escribir nada.
 - **Si el CI falla 5 veces por lo mismo**, para y pregunta.
 
 ## Qué leer para cada tarea

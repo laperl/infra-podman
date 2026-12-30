@@ -3,8 +3,8 @@
 # itself is plugins/filter/start_mode.py. This file is used three times:
 #   - tests/unit/test_start_mode.py: that no case is missing, and that the rule accepts and
 #     refuses what "modes" says.
-#   - tests/lifecycle/start-mode/run.py: every case of "events" and "changes", on a machine
-#     with the real systemd and Podman (job start-mode of lifecycle).
+#   - tests/lifecycle/start-mode/run.py: every case of "events", "changes" and "dependencies",
+#     on a machine with the real systemd and Podman (job start-mode of lifecycle).
 #   - docs/START_MODE.md: its tables come from here (scripts/start-mode-doc.py).
 #
 # Do not change a result so that a test passes. If the behaviour is not the one written here,
@@ -12,14 +12,14 @@
 
 # Every combination: is it accepted? The key of the accepted ones names a column of "events".
 modes:
-  - {kind: service, mode: always, schedule: false, column: service_always, text: Siempre en marcha}
+  - {kind: service, mode: always, schedule: false, column: service_always, text: "Desde que se enciende la máquina, hasta que tú la pares"}
   - {kind: service, mode: on_demand, schedule: false, column: service_on_demand, text: Cuando tú lo arranques}
   - {kind: service, mode: always, schedule: true, column: null, text: "Error: lo que está siempre en marcha no tiene hora de arrancar"}
   - {kind: service, mode: on_demand, schedule: true, column: null, text: "Error: nadie lo pararía"}
   - {kind: task, mode: always, schedule: false, column: null, text: "Error: una tarea termina, no puede estar siempre en marcha"}
   - {kind: task, mode: on_demand, schedule: false, column: task_on_demand, text: Cuando tú la lances}
   - {kind: task, mode: always, schedule: true, column: null, text: "Error: una tarea termina, no puede estar siempre en marcha"}
-  - {kind: task, mode: on_demand, schedule: true, column: task_schedule, text: A su hora, y cuando tú la lances}
+  - {kind: task, mode: on_demand, schedule: true, column: task_schedule, text: "A su hora, y cuando tú la lances"}
 
 # What each word of the tables means. "running" is the only one that promises that nothing
 # touched it: the same process goes on.
@@ -103,3 +103,70 @@ changes:
   - {change: schedule_passed, text: "Cambias `schedule` a una hora de hoy que ya pasó", was: running, result: running}
   - {change: schedule_removed, text: "Quitas `schedule`: ya solo la lanzas tú", was: stopped, result: stopped}
   - {change: schedule_never, text: "Pones un `schedule` que no va a llegar nunca: el apply se niega", was: stopped, result: stopped}
+
+# What happens between two that depend on each other (R74), in the same words. The cases above say
+# what a container does on its own; when something that starts needs it, these ones rule.
+#   needed:   what the other one needs
+#   requires: a service that cannot work without it (Requires=), as Firefly without its PostgreSQL
+#   wants:    a service that uses it (Wants=), as the Data Importer uses Firefly
+#   task:     a task that uses it (Wants=) and works inside it, as the scheduled tasks of Firefly
+# none: that case cannot happen, or its result does not depend on what is needed.
+dependency_columns: [needed, requires, wants, task]
+
+# The notes of the page. A note of a case is one of these letters, or its own words.
+dependency_notes:
+  a: "Aún lo estaba esperando; ahora ya puede trabajar."
+  b: "Es el caso «Tú la paras» del apartado 4: lo necesitado no influye."
+  c: "Mientras lo está usando."
+
+# Each one is made to happen with each kind of dependent on its own: what is needed, and it.
+dependencies:
+  - event: start_dependent
+    text: "Arrancas a quien depende; lo necesitado, parado"
+    results: [started, started, started, started]
+  - event: start_dependent_needed_up
+    text: "Lo mismo, con lo necesitado en marcha"
+    results: [running, started, started, started]
+  - event: start_dependent_up
+    text: "Arrancas a quien depende, que ya estaba en marcha; lo necesitado, parado"
+    results: [started, none, running, running]
+    notes: {task: a}
+  - event: stop_dependent
+    text: Paras a quien depende
+    results: [running, stopped, stopped, none]
+    notes: {task: b}
+  - event: boot_always
+    text: "La máquina se enciende; quien depende es `always` y lo necesitado `on_demand`"
+    results: [started, started, started, none]
+  - event: boot_on_demand
+    text: "La máquina se enciende; los dos `on_demand`"
+    results: [stopped, stopped, stopped, stopped]
+  - event: task_launched
+    text: "Una tarea se lanza, por su hora o por ti; lo necesitado, parado"
+    results: [started, none, none, started]
+  - event: stop_needed
+    text: Paras lo necesitado
+    results: [stopped, stopped, running, failed]
+    notes: {task: c}
+  - event: start_needed_again
+    text: Vuelves a arrancar lo necesitado
+    results: [started, stopped, running, failed]
+  - event: apply_needed
+    text: Un `apply` reinicia lo necesitado
+    results: [restarted, restarted, running, failed]
+    notes: {task: c}
+  - event: apply_dependent
+    text: "Un `apply` reinicia a quien depende; lo necesitado, parado"
+    results: [started, started, restarted, none]
+    notes: {requires: solo si es `always`}
+  - event: needed_fails_once
+    text: Lo necesitado falla una vez
+    results: [restarted, restarted, running, failed]
+    notes: {task: c}
+  - event: dependent_fails_once
+    text: "Quien depende falla una vez; lo necesitado, parado"
+    results: [started, none, restarted, none]
+  - event: needed_cannot_start
+    text: Lo necesitado no puede arrancar
+    results: [failed, stopped, started, failed]
+    notes: {requires: no llega a arrancar}

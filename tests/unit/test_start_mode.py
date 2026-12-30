@@ -42,6 +42,25 @@ COVERS = {
 CHANGES = {"to_on_demand": {"running", "stopped"}, "to_always": {"running", "stopped"},
            "schedule_passed": {"running", "stopped"}, "schedule_removed": {"stopped"}, "schedule_never": {"stopped"}}
 
+# What can happen between two that depend on each other (R74), and which of them it says something
+# about. One that is not here, and why:
+DEPENDENCIES = {
+    "start_dependent": {"needed", "requires", "wants", "task"},
+    "start_dependent_needed_up": {"needed", "requires", "wants", "task"},
+    "start_dependent_up": {"needed", "wants", "task"},      # requires: it is stopped with what it needs
+    "stop_dependent": {"needed", "requires", "wants"},      # task: operator_stop, the other one does not matter
+    "boot_always": {"needed", "requires", "wants"},         # task: it is never always
+    "boot_on_demand": {"needed", "requires", "wants", "task"},
+    "task_launched": {"needed", "task"},                    # a service has no hour
+    "stop_needed": {"needed", "requires", "wants", "task"},
+    "start_needed_again": {"needed", "requires", "wants", "task"},
+    "apply_needed": {"needed", "requires", "wants", "task"},
+    "apply_dependent": {"needed", "requires", "wants"},     # task: an apply never touches one
+    "needed_fails_once": {"needed", "requires", "wants", "task"},
+    "dependent_fails_once": {"needed", "wants"},            # requires: as above. task: nothing starts it again
+    "needed_cannot_start": {"needed", "requires", "wants", "task"},
+}
+
 # Tasks that are not containers of the service user nor go through its systemd. Any other
 # *.service.j2 has to follow the rule.
 OUTSIDE = {
@@ -95,6 +114,35 @@ class CasesAreComplete(unittest.TestCase):
             found[case["change"]].add(case["was"])
             self.assertIn(case["result"], CASES["results"])
         self.assertEqual(found, CHANGES)
+
+    def test_every_dependency_with_every_kind_of_dependent(self) -> None:
+        columns = CASES["dependency_columns"]
+        self.assertEqual(columns, ["needed", "requires", "wants", "task"])
+        found = {case["event"]: {column for column, result in zip(columns, case["results"], strict=True) if result != "none"}
+                 for case in CASES["dependencies"]}
+        self.assertEqual(found, DEPENDENCIES)
+        self.assertEqual(len(CASES["dependencies"]), len(DEPENDENCIES), "a case is there twice")
+        for case in CASES["dependencies"]:
+            with self.subTest(event=case["event"]):
+                self.assertLessEqual(set(case["results"]), set(CASES["results"]))
+                self.assertLessEqual(set(case.get("notes", {})), set(columns))
+        used = {note for case in CASES["dependencies"] for note in case.get("notes", {}).values() if len(note) == 1}
+        self.assertEqual(used, set(CASES["dependency_notes"]), "a note that nobody uses, or that is not written")
+
+    def test_no_case_has_a_key_that_nobody_reads(self) -> None:
+        # YAML makes one out of a comma without quotes: «text: A su hora, y cuando tú la lances».
+        self.assertEqual(set(CASES), {"modes", "results", "states", "columns", "events", "changes",
+                                      "dependency_columns", "dependency_notes", "dependencies"})
+        keys = {"modes": ({"kind", "mode", "schedule", "column", "text"}, set()),
+                "events": ({"event", "text"}, set(CASES["states"])),
+                "changes": ({"change", "text", "was", "result"}, set()),
+                "dependencies": ({"event", "text", "results"}, {"notes"})}
+        for name, (needed, optional) in keys.items():
+            for case in CASES[name]:
+                with self.subTest(list=name, case=case):
+                    self.assertLessEqual(needed, set(case))
+                    self.assertLessEqual(set(case), needed | optional)
+                    self.assertIsInstance(case["text"], str)
 
 
 class TheRule(unittest.TestCase):
@@ -195,7 +243,7 @@ class EveryRole(unittest.TestCase):
                 self.assertIn(hours[0], [call.get("user_units_schedule") for call in calls])
 
     def test_the_default_of_an_instance_is_always(self) -> None:
-        for role in ("litellm", "pgadmin"):
+        for role in ("firefly_importer", "litellm", "pgadmin"):
             with self.subTest(role=role):
                 defaults = yaml.safe_load((ROLES / role / "defaults/main.yml").read_text(encoding="utf-8"))
                 self.assertEqual(defaults[f"{role}_start_mode"], f"{{{{ {role}_item.start_mode | default('always') }}}}")

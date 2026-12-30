@@ -634,6 +634,9 @@ jobs:
       - name: The scheduled tasks run
         run: $CHECK cron casa
 
+      - name: "Firefly stopped while its tasks work: they end with an error, and start it when launched again (R74)"
+        run: $CHECK cron-cut casa
+
       # R59: the two addresses of the runner play "the allowed destination" and "anywhere
       # else". Then without egress again: the network goes and nothing is reachable.
       - name: A way out only where the operator says, and none again
@@ -1029,6 +1032,12 @@ jobs:
       - name: "Manual: deployed and healthy (docs/OPERATIONS.md, 1 and 4)"
         run: tests/lifecycle/check-operations.sh firefly_importer
 
+      # R72, docs/START_MODE.md: the operator keeps it stopped and starts it when he needs it.
+      - name: "Start mode on_demand: stopped stays stopped, running stays running, and back to always"
+        run: >-
+          tests/lifecycle/start-mode.sh firefly_importer ci dev-ffimport-ci tests/lifecycle/firefly_importer-vars.yml
+          2>&1 | tee -a all.log
+
       - name: Retire it; Firefly keeps running, still on the network of the pair
         run: |
           tests/lifecycle/playbook.sh -i "$INV" $IM -e firefly_importer_retire=ci playbooks/firefly_importer.yml 2>&1 | tee -a all.log
@@ -1049,6 +1058,22 @@ jobs:
           $CHECK running
           $CHECK pair
           $CHECK oauth
+
+      # R74, docs/START_MODE.md: what it needs, and nothing else. A second Firefly on the machine.
+      - name: With everything stopped, it starts its Firefly and its PostgreSQL, and not the other Firefly
+        env:
+          TWO: -e @tests/lifecycle/firefly_importer-two.yml
+        run: |
+          for name in dev-ff-canary-db-password dev-ff-canary-app-key; do
+            v=$(openssl rand -hex 16)
+            echo "::add-mask::$v"
+            echo "$v" >> "$RUNNER_TEMP/pw"
+            printf '%s' "$v" | $AS podman secret create "$name" -
+          done
+          tests/lifecycle/playbook.sh -i "$INV" $IM $TWO playbooks/postgres.yml 2>&1 | tee -a all.log
+          tests/lifecycle/playbook.sh -i "$INV" $IM $TWO playbooks/firefly.yml 2>&1 | tee -a all.log
+          tests/lifecycle/check-firefly.sh running canary
+          $CHECK wakes
 
       - name: Purge it (nothing else to delete), then remove all
         run: |

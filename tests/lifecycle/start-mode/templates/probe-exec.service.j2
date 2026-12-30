@@ -1,0 +1,12 @@
+# For tests only (tests/lifecycle/start-mode): a task that is not a container. It works inside the
+# one it needs, as roles/firefly/templates/firefly-cron.service.j2, with the same wait.
+[Unit]
+Description=Probe {{ probe.name }}
+Wants={{ probe_needed }}.service
+After={{ probe_needed }}.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sh -c 'until podman healthcheck run {{ probe_needed }} >/dev/null 2>&1; do sleep 1; done'
+ExecStart=podman exec {{ probe_needed }} /bin/sh /task/probe.sh /task
+TimeoutStartSec=60

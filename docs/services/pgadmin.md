@@ -26,12 +26,14 @@ Fuente de todo lo que dice este documento de la imagen, salvo que se diga otra c
 | Primer arranque | Crea su base de configuración con el usuario inicial (email y contraseña). Sin tareas programadas |
 | Recursos | 512 MB, 1 CPU y 256 procesos. Medido en `lifecycle` tras entrar y conectar a Postgres: unos 240 MB y 5 procesos. Gunicorn usa 25 hilos por defecto |
 | Lanzador | «pgAdmin 4 (<instancia>)» en el menú de Sway (rofi `drun`, R47) |
+| ¿Quién la arranca? | Lo dice su `start_mode`: `always` (por defecto), la máquina al encender; `on_demand`, tú ([`START_MODE.md`](../START_MODE.md)). Al arrancar enciende también las Postgres de su `connects_to` |
 | Lo que no encaja | Nada |
 
 ## 2. Red: sin salida a internet
 
 - **Sin `egress`:** solo está en redes internas, una por cada Postgres de su `connects_to`, sin ruta a fuera. No necesita salir para nada.
 - **Varias Postgres a la vez:** `connects_to: [pg-main, pg-test]`. Cada pareja tiene su red aislada ([`NETWORK.md`](../NETWORK.md)); pgAdmin está en todas, pero las Postgres no se ven entre sí. Añadir o quitar una reinicia pgAdmin y esa Postgres. El orden de los `apply` es el de cualquier tubo hacia Postgres: **primero `apply postgres`**, después `apply pgadmin`.
+- **Al arrancar enciende sus Postgres** si están paradas, y se quedan encendidas (R74). Si paras una, pgAdmin sigue en marcha y no conecta con ella hasta que vuelva.
 - **Se llega solo desde el portátil**, por un puerto en `127.0.0.1` publicado desde esas redes internas, como Firefly.
 - **Lo que pediría tu navegador:** `egress` limita al contenedor, no a tu navegador. La interfaz de pgAdmin pide por defecto la foto de Gravatar del usuario, y para ello manda a gravatar.com una huella de tu email. Se apaga (apartado 5). 🔍 Que no quede ninguna otra petición externa: prueba del apartado 7.
 

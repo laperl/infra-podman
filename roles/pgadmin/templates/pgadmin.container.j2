@@ -1,9 +1,10 @@
 # {{ ansible_managed | default('Managed by infra-podman') }}
 [Unit]
 Description=pgAdmin 4 {{ pgadmin_instance }} ({{ infra_env }})
-# It administers these PostgreSQL instances. Only After=, not Requires=: pgAdmin works
-# without them, and one being down must not stop it (docs/services/pgadmin.md, section 2).
+# It administers these PostgreSQL instances (R74, docs/START_MODE.md): starting it starts the ones
+# that are stopped. Wants=, not Requires=: one that is down or cannot start must not stop it.
 {% for pgadmin_pg in pgadmin_pg_names %}
+Wants={{ pgadmin_pg }}.service
 After={{ pgadmin_pg }}.service
 {% endfor %}
 

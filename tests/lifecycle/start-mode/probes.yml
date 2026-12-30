@@ -17,7 +17,12 @@
       - {name: service-on-demand, kind: service, mode: on_demand}
       - {name: task-on-demand, kind: task, mode: on_demand}
       - {name: task-schedule, kind: task, mode: on_demand, schedule: "{{ probe_schedule }}"}
-    probe_only: "{{ probe_all | map(attribute='name') | list }}"
+      # What depends on what (R74): what is needed, and one of each kind that needs it.
+      - {name: dep-needed, kind: service, mode: on_demand, dependency: needed}
+      - {name: dep-requires, kind: service, mode: on_demand, dependency: Requires}
+      - {name: dep-wants, kind: service, mode: on_demand, dependency: Wants}
+      - {name: dep-task, kind: exec, mode: on_demand, dependency: Wants}
+    probe_only: "{{ probe_all | rejectattr('dependency', 'defined') | map(attribute='name') | list }}"
   tasks:
     - name: Read the service user
       ansible.builtin.include_role:

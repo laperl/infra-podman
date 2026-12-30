@@ -108,7 +108,7 @@ rules:
 
   - name: Start mode of an instance (R72)
     paths: [tests/lifecycle/start-mode.sh]
-    jobs: [pgadmin, litellm]
+    jobs: [pgadmin, firefly_importer, litellm]
 
   # Every case of docs/START_MODE.md, with probes, and what check says of them.
   - name: Start mode, every case (R72)

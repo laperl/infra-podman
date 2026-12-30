@@ -20,6 +20,8 @@
 #   destroyed  container and launcher gone, and its anonymous volume (it has nothing to keep)
 #   restart    a restart makes a new container and its old anonymous volume goes: what you
 #              uploaded does not survive it
+#   wakes      with everything stopped, starting it starts its Firefly and the PostgreSQL of that
+#              one, and not the other Firefly of the machine; stopped, they stay up (R74)
 #   no-pair    the importer no longer declared and apply firefly done: Firefly casa has left
 #              the network of the pair, and the network is gone
 set -euo pipefail
@@ -153,11 +155,29 @@ case $step in
     [[ $(inspect '{{.Id}}') != "$old" ]] || fail "the restart kept the same container"
     anon_gone
     ;;
+  wakes)
+    up() { [[ $("$as" systemctl --user is-active "$1.service") == active ]]; }
+    other=dev-ff-canary     # tests/lifecycle/firefly_importer-two.yml: nobody connects to it
+    "$as" systemctl --user stop "$name.service" "$ff.service" "$other.service" dev-pg-main.service
+    for c in "$name" "$ff" "$other" dev-pg-main; do
+      if up "$c"; then fail "$c is still running: nothing to see"; fi
+    done
+    "$as" systemctl --user start "$name.service"
+    for c in "$name" "$ff" dev-pg-main; do up "$c" || fail "$name was started, and $c is not running"; done
+    if up "$other" || "$as" podman container exists "$other"; then fail "$name also started $other, which is not its own"; fi
+    for _ in $(seq 60); do "$as" podman healthcheck run "$ff" >/dev/null 2>&1 && break; sleep 3; done
+    code=$(in_imp "curl -s -o /dev/null -w '%{http_code}' -m 10 http://$ff:8080/health") || true
+    [[ $code == 200 ]] || fail "it started $ff, which answers '$code'"
+    "$as" systemctl --user stop "$name.service"
+    for c in "$ff" dev-pg-main; do up "$c" || fail "$name was stopped, and $c with it"; done
+    "$as" systemctl --user start "$name.service"
+    for _ in $(seq 60); do "$as" podman healthcheck run "$name" >/dev/null 2>&1 && break; sleep 2; done
+    ;;
   no-pair)
     nets=$(networks_of "$ff")
     [[ " $nets" != *" $net "* ]] || fail "$ff is still on $net"
     if "$as" podman network exists "$net"; then fail "the network $net is still there"; fi
     ;;
-  *) echo "usage: $0 running|standard|firefly|pair|oauth|isolation|launcher|report <log>|restart|destroyed|no-pair" >&2; exit 2 ;;
+  *) echo "usage: $0 running|standard|firefly|pair|oauth|isolation|launcher|report <log>|restart|destroyed|wakes|no-pair" >&2; exit 2 ;;
 esac
 echo "ok: $step"

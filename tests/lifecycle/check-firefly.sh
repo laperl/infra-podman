@@ -20,6 +20,8 @@
 #   no-pair    that line removed: the network and its unit are gone, and so is the path
 #   user       the first user, through the registration page, as the operator does it
 #   cron       the scheduled tasks run inside the container, from their service
+#   cron-cut   Firefly stopped while its tasks work: they end with an error, and launching them
+#              again starts it (R74, docs/START_MODE.md)
 #   no-timer   an instance without tasks_schedule: its tasks are installed, without a timer,
 #              and the check playbook says so (the third word: its output)
 #   launcher   the operator's .desktop file is valid and opens 127.0.0.1:<its port>
@@ -268,6 +270,34 @@ case $step in
       _SYSTEMD_USER_UNIT="$name-cron.service" --since "$since" --no-pager -o cat | grep -v 'health_status' | tail -15)"
     [[ $("$as" systemctl --user show -p Result --value "$name-cron.service") == success ]] || fail "the scheduled tasks did not end well"
     ;;
+  cron-cut)
+    # The unit of the role, only with a command that lasts. The drop-in goes in the runtime folder
+    # of systemd, which is gone after a reboot. The same as the operator does in DEV.
+    unit=$name-cron.service
+    drop=/run/user/$(id -u svc_runner)/systemd/user/$unit.d
+    printf '[Service]\nExecStart=\nExecStart=podman exec %s sleep 120\n' "$name" \
+      | "$as" sh -c "mkdir -p '$drop' && cat > '$drop/long.conf'"
+    "$as" systemctl --user daemon-reload
+    "$as" systemctl --user start --no-block "$unit"
+    for _ in $(seq 60); do
+      [[ $("$as" systemctl --user show -p SubState --value "$unit") == start ]] && break
+      sleep 1
+    done
+    "$as" podman top "$name" args | grep -q 'sleep 120' || fail "the task is not working inside $name"
+    "$as" systemctl --user stop "$name.service"
+    for _ in $(seq 20); do
+      [[ $("$as" systemctl --user show -p ActiveState --value "$unit") == activating ]] || break
+      sleep 1
+    done
+    got=$("$as" systemctl --user show -p ActiveState,Result "$unit" | sort | tr '\n' ' ')
+    echo "::notice title=Task cut (R74)::$got $("$as" systemctl --user show -p ExecMainStatus "$unit")"
+    [[ $got == "ActiveState=failed Result=exit-code " ]] || fail "$name stopped while its task worked, and the task is: $got"
+    "$as" rm -r "$drop"
+    "$as" systemctl --user daemon-reload
+    [[ $("$as" systemctl --user is-active "$name.service") != active ]] || fail "$name started again by itself"
+    "$as" systemctl --user start "$unit" || fail "launched again with $name stopped, the tasks failed"
+    healthy 60 || fail "its tasks did not leave $name running"
+    ;;
   no-timer)
     home=$(getent passwd svc_runner | cut -d: -f6)
     "$as" systemctl --user cat "$name-cron.service" >/dev/null || fail "$name-cron.service is not installed"
@@ -323,7 +353,7 @@ case $step in
     [[ $(sql "SELECT count(*) FROM $db.migrations") -gt 0 ]] || fail "its database lost its data"
     ;;
   *)
-    echo "usage: $0 running|standard|schema|reader|isolation|user|cron|launcher|wait|marker|destroyed [casa|canary]" >&2
+    echo "usage: $0 running|standard|schema|reader|isolation|user|cron|cron-cut|launcher|wait|marker|destroyed [casa|canary]" >&2
     exit 2
     ;;
 esac

@@ -1,0 +1,21 @@
+---
+# After tests/lifecycle/firefly_importer-vars.yml: a second Firefly, canary, with its own database
+# in the same PostgreSQL. The importer connects only to casa: starting it must not start canary
+# (R74, check-firefly_importer.sh wakes).
+postgres_instances:
+  - name: main
+    superuser: ci_admin
+    databases:
+      - name: ff_casa
+        users:
+          - {name: ff_casa, group: owner}
+      - name: ff_canary
+        users:
+          - {name: ff_canary, group: owner}
+firefly_instances:
+  - name: casa
+    networking: {inbound: {publish: ["127.0.0.1:17100:8080"]}, connects_to: [pg-main]}
+    pg_hba: [{instance: pg-main, database: ff_casa}]
+  - name: canary
+    networking: {inbound: {publish: ["127.0.0.1:17101:8080"]}, connects_to: [pg-main]}
+    pg_hba: [{instance: pg-main, database: ff_canary}]
