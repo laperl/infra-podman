@@ -1,8 +1,9 @@
 # Ansible managed
 [Unit]
 Description=pgAdmin 4 ci (dev)
-# It administers these PostgreSQL instances. Only After=, not Requires=: pgAdmin works
-# without them, and one being down must not stop it (docs/services/pgadmin.md, section 2).
+# It administers these PostgreSQL instances (R74, docs/START_MODE.md): starting it starts the ones
+# that are stopped. Wants=, not Requires=: one that is down or cannot start must not stop it.
+Wants=dev-pg-main.service
 After=dev-pg-main.service
 
 [Container]

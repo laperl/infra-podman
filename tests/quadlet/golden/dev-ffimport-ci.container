@@ -1,8 +1,9 @@
 # Ansible managed
 [Unit]
 Description=Firefly III Data Importer ci (dev)
-# It imports into these Firefly instances. Only After=, not Requires=: the importer starts
-# without them, and one being down must not stop it (docs/services/firefly_importer.md, 2).
+# It imports into these Firefly instances (R74, docs/START_MODE.md): starting it starts the ones
+# that are stopped. Wants=, not Requires=: one that is down or cannot start must not stop it.
+Wants=dev-ff-ci.service
 After=dev-ff-ci.service
 
 [Container]
@@ -69,7 +70,7 @@ HealthTimeout=10s
 DropCapability=all
 NoNewPrivileges=true
 # Resource limits (R46), the only place they are written (docs/COMPATIBILITY.md).
-PodmanArgs=--memory=512m --cpus=1
+PodmanArgs=--memory=512m --cpus=1 --stop-signal=SIGTERM
 PidsLimit=200
 
 [Service]

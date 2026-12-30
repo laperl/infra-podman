@@ -33,7 +33,8 @@ quadlet_deploy_health_delay: 5
 # Who starts the containers of this call (R72, docs/START_MODE.md). No default: every role
 # says it, and tests/unit/test_start_mode.py requires it.
 #   always     the machine at boot and every apply. Down means broken
-#   on_demand  whoever needs it: the operator, or a timer for a task. An apply never starts it.
+#   on_demand  whoever needs it: the operator, a timer for a task, or something that depends on it
+#              (R74). An apply never starts it, unless something it starts or restarts needs it.
 #              A service that is running is restarted when its unit changes, and stays running;
 #              a task (Type=oneshot) is never touched while it works
 # Its template writes [Install] only with always: Quadlet has no other way to enable a unit.

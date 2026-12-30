@@ -1,9 +1,10 @@
 # {{ ansible_managed | default('Managed by infra-podman') }}
 [Unit]
 Description=Firefly III Data Importer {{ firefly_importer_instance }} ({{ infra_env }})
-# It imports into these Firefly instances. Only After=, not Requires=: the importer starts
-# without them, and one being down must not stop it (docs/services/firefly_importer.md, 2).
+# It imports into these Firefly instances (R74, docs/START_MODE.md): starting it starts the ones
+# that are stopped. Wants=, not Requires=: one that is down or cannot start must not stop it.
 {% for firefly_importer_ff in firefly_importer_ff_names %}
+Wants={{ firefly_importer_ff }}.service
 After={{ firefly_importer_ff }}.service
 {% endfor %}
 
@@ -79,7 +80,9 @@ HealthTimeout=10s
 DropCapability=all
 NoNewPrivileges=true
 # Resource limits (R46), the only place they are written (docs/COMPATIBILITY.md).
-PodmanArgs=--memory={{ firefly_importer_memory }} --cpus={{ firefly_importer_cpus }}
+{# StopSignal= does not exist in Quadlet 4.9. The image asks for SIGQUIT, which it ignores: Podman
+   kills it after 10 s and systemd takes that for a failure (137). With SIGTERM it ends well. #}
+PodmanArgs=--memory={{ firefly_importer_memory }} --cpus={{ firefly_importer_cpus }} --stop-signal=SIGTERM
 PidsLimit={{ firefly_importer_pids_limit }}
 
 [Service]

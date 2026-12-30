@@ -4,7 +4,9 @@
 # {{ firefly_cron_name }}.timer, if it has a schedule, or by hand: no [Install] section.
 [Unit]
 Description=Firefly III {{ firefly_instance }} scheduled tasks ({{ infra_env }})
-Requires={{ firefly_name }}.service
+# R74, docs/START_MODE.md: it starts its Firefly when it is stopped. Wants=, not Requires=: if
+# Firefly cannot start, Requires= would not even run this, and it would look stopped without error.
+Wants={{ firefly_name }}.service
 After={{ firefly_name }}.service
 
 [Service]
