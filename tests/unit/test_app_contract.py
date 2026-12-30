@@ -4,6 +4,9 @@ An application role is one deployed by instances (<role>_instances in its defaul
 Its <role>_contract must be complete and agree with its Quadlet templates and with the
 table of docs/services/README.md, section 9. PostgreSQL is the platform's provider, not
 an application.
+
+From the same contract comes what each one starts when it needs it (R74): its units have to say
+it, and the graph of docs/START_MODE.md has to show it, no more and no less.
 """
 from __future__ import annotations
 
@@ -32,6 +35,54 @@ def network_lines(role: str) -> list[str]:
     for template in sorted((REPO / "roles" / role / "templates").glob("*.container.j2")):
         lines += re.findall(r"^Network=(.*)$", template.read_text(), flags=re.M)
     return lines
+
+
+def shorts() -> dict[str, str]:
+    return yaml.safe_load((REPO / "playbooks/group_vars/all/apps.yml").read_text())["infra_apps"]
+
+
+def needs(role: str, unit: str) -> dict[str, tuple[str, str]]:
+    """{short name of what it needs: (Requires or Wants, the variable with its name)} of the text
+    of a unit. The variable says what it is: <role>_<short>, <role>_<short>_name, or <role>_name
+    when it is the container of its own role."""
+    found = {}
+    for kind, variable in re.findall(r"^(Requires|Wants)=\{\{ (\w+) \}\}\.service$", unit, flags=re.M):
+        short = variable.removeprefix(f"{role}_").removesuffix("name").strip("_")
+        found[short or shorts()[role]] = (kind, variable)
+    return found
+
+
+def waits_for(unit: str, variable: str) -> bool:
+    """The wait of SPEC 4.3: until its healthcheck passes."""
+    return bool(re.search(r"^ExecStartPre=.*until podman healthcheck run \{\{ " + variable + r" \}\} ", unit, flags=re.M))
+
+
+def tasks_of_the_platform() -> list[tuple[str, Path]]:
+    """Every task (Type=oneshot) of every role, with its role."""
+    found = []
+    for path in sorted((REPO / "roles").glob("*/templates/*.j2")):
+        if path.name.endswith((".container.j2", ".service.j2")) and re.search(r"^Type=oneshot$", path.read_text(), flags=re.M):
+            found.append((path.parts[-3], path))
+    return found
+
+
+def graph() -> tuple[set[str], set[tuple[str, str, str]]]:
+    """(names, arrows) of the graph of docs/START_MODE.md, which is written by hand."""
+    page = (REPO / "docs/START_MODE.md").read_text()
+    blocks = re.findall(r"<!-- graph: dependencies -->\n```mermaid\n(.*?)```", page, flags=re.S)
+    assert len(blocks) == 1, "docs/START_MODE.md needs its graph once, after its marker"
+    names, arrows = set(), set()
+    for line in blocks[0].splitlines()[1:]:
+        node = r"([a-z][a-z0-9_]*)(?:\[.*?\])?"
+        arrow = re.fullmatch(rf"\s*{node} (?:(-->)\|Requires\||(-\.->)\|Wants\|) {node}", line)
+        alone = re.fullmatch(rf"\s*{node}", line)
+        assert arrow or alone, f"not a name nor an arrow of the graph: {line!r}"
+        if arrow:
+            names |= {arrow[1], arrow[4]}
+            arrows.add((arrow[1], "Requires" if arrow[2] else "Wants", arrow[4]))
+        else:
+            names.add(alone[1])
+    return names, arrows
 
 
 class AppContract(unittest.TestCase):
@@ -98,6 +149,49 @@ class AppContract(unittest.TestCase):
                                  f"{role} is missing in infra_apps (playbooks/group_vars/all/apps.yml): its instances would be "
                                  "reported as undeclared and nothing could connect to them")
 
+
+    def test_each_application_starts_what_its_contract_says(self) -> None:
+        for role in application_roles():
+            with self.subTest(role=role):
+                contract = yaml.safe_load((REPO / "roles" / role / "defaults/main.yml").read_text())[f"{role}_contract"]
+                wanted = {shorts()[provider]: "Requires" if contract["database"] == provider else "Wants"
+                          for provider in contract["providers"]}
+                for path in sorted((REPO / "roles" / role / "templates").glob("*.container.j2")):
+                    unit = path.read_text()
+                    found = needs(role, unit)
+                    self.assertEqual({short: kind for short, (kind, _) in found.items()}, wanted,
+                                     f"{path.name}: Requires= for its own database, Wants= for any other of its providers (R74)")
+                    for short, (kind, variable) in found.items():
+                        self.assertIn(f"\nAfter={{{{ {variable} }}}}.service\n", unit)
+                        if kind == "Requires":
+                            self.assertTrue(waits_for(unit, variable), f"{path.name} does not wait for {short} (SPEC 4.3)")
+
+    def test_a_task_shows_that_what_it_needs_is_down(self) -> None:
+        # With Requires= it would not even run, and it would look stopped without error (R74).
+        tasks = tasks_of_the_platform()
+        self.assertIn("firefly-cron.service.j2", [path.name for _, path in tasks])
+        for role, path in tasks:
+            with self.subTest(task=path.name):
+                unit = path.read_text()
+                for short, (kind, variable) in needs(role, unit).items():
+                    self.assertEqual(kind, "Wants")
+                    self.assertIn(f"\nAfter={{{{ {variable} }}}}.service\n", unit)
+                    self.assertTrue(waits_for(unit, variable), f"it does not wait for {short} (SPEC 4.3)")
+
+    def test_the_graph_of_the_page_is_the_real_one(self) -> None:
+        # Every application, also the ones that need nobody, and every task that needs something:
+        # ff_cron is the task firefly-cron.
+        names, arrows = set(shorts().values()), set()
+        for role in application_roles():
+            for path in (REPO / "roles" / role / "templates").glob("*.container.j2"):
+                arrows |= {(shorts()[role], kind, short) for short, (kind, _) in needs(role, path.read_text()).items()}
+        for role, path in tasks_of_the_platform():
+            found = needs(role, path.read_text())
+            if found:
+                task = path.name.split(".")[0].replace(role, shorts().get(role, role), 1).replace("-", "_")
+                names.add(task)
+                arrows |= {(task, kind, short) for short, (kind, _) in found.items()}
+        self.assertEqual(graph(), (names, arrows), "write it by hand in docs/START_MODE.md: its graph is not what the units say")
 
     def test_only_pgadmin_administers_postgres(self) -> None:
         # R37: the superuser over TCP, only from the network of pgAdmin. A fixed exception,

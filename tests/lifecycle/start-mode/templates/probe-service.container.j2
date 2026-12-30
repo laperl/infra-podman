@@ -4,6 +4,10 @@ Description=Probe {{ probe.name }}
 # Fewer than systemd's 5 starts in 10 s, so that giving up takes seconds.
 StartLimitIntervalSec=10
 StartLimitBurst=3
+{% if probe.dependency is defined and probe.dependency != 'needed' %}
+{{ probe.dependency }}={{ probe_needed }}.service
+After={{ probe_needed }}.service
+{% endif %}
 
 [Container]
 ContainerName={{ probe_unit }}
@@ -14,12 +18,24 @@ Label=infra.app=probe-{{ probe.name }}
 Label=probe.version={{ probe_version }}
 Network={{ probe_unit }}-net.network
 Volume={{ probe_home }}/{{ probe.name }}:/ctl:z
+{% if probe.dependency | default('') == 'needed' %}
+# The task works in here, with podman exec, and writes in its own folder.
+Volume={{ probe_home }}/dep-task:/task:z
+{% endif %}
 PodmanArgs=--entrypoint=/bin/sh
 Exec=/ctl/probe.sh
 HealthCmd=test ! -e /ctl/sick
 HealthInterval=30s
 
 [Service]
+{% if probe.dependency | default('') == 'needed' %}
+# So that it cannot even start, when the test says so.
+ExecStartPre=/usr/bin/test ! -e {{ probe_home }}/{{ probe.name }}/broken
+{% elif probe.dependency | default('') == 'Requires' %}
+# The wait of SPEC 4.3, as Firefly for its PostgreSQL.
+ExecStartPre=/bin/sh -c 'until podman healthcheck run {{ probe_needed }} >/dev/null 2>&1; do sleep 1; done'
+TimeoutStartSec=60
+{% endif %}
 Restart=on-failure
 {% if probe.mode == 'always' %}
 

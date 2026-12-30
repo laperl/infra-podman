@@ -17,11 +17,25 @@ PAGE = ROOT / "docs/START_MODE.md"
 CASES = ROOT / "tests/lifecycle/start-mode/cases.yml"
 HEADS = {"service_always": "Servicio `always`", "service_on_demand": "Servicio `on_demand`",
          "task_on_demand": "Tarea `on_demand`", "task_schedule": "Tarea con `schedule`"}
+DEPENDENCY_HEADS = {"needed": "Lo necesitado", "requires": "Quien no puede funcionar sin él (`Requires=`)",
+                    "wants": "Un servicio que lo usa (`Wants=`)", "task": "Una tarea que lo usa (`Wants=`)"}
 
 
 def table(head: list[str], rows: list[list[str]]) -> str:
     lines = [head, ["---"] * len(head), *rows]
     return "\n".join("| " + " | ".join(line) + " |" for line in lines)
+
+
+def dependencies(cases: dict, results: dict[str, str]) -> str:
+    """The table of what depends on what, and below it, its notes."""
+    columns = cases["dependency_columns"]
+    rows = []
+    for case in cases["dependencies"]:
+        notes = case.get("notes", {})
+        rows.append([case["text"], *(results[result] + (f" ({notes[column]})" if column in notes else "")
+                                     for column, result in zip(columns, case["results"], strict=True))])
+    notes = "\n".join(f"- **({letter})** {text}" for letter, text in cases["dependency_notes"].items())
+    return table(["Qué pasa", *(DEPENDENCY_HEADS[column] for column in columns)], rows) + "\n\n" + notes
 
 
 def tables(cases: dict) -> dict[str, str]:
@@ -34,7 +48,7 @@ def tables(cases: dict) -> dict[str, str]:
         for event in cases["events"] for state, text in cases["states"].items() if state in event])
     changes = table(["Qué cambias", "Cómo estaba", "Tras el `apply`"], [
         [case["text"], cases["states"][case["was"]], results[case["result"]]] for case in cases["changes"]])
-    return {"modes": modes, "events": events, "changes": changes}
+    return {"modes": modes, "events": events, "changes": changes, "dependencies": dependencies(cases, results)}
 
 
 def updated(text: str) -> str:

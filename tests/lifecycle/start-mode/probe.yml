@@ -5,6 +5,7 @@
     probe: "{{ probe_item | combine({'mode': probe_modes[probe_item.name] | default(probe_item.mode)}) }}"
     probe_unit: "{{ infra_env }}-probe-{{ probe_item.name }}"
     probe_home: "{{ service_user_home }}/probes"
+    probe_needed: "{{ infra_env }}-probe-dep-needed"
 
 - name: Check who starts it
   ansible.builtin.include_role:
@@ -12,7 +13,10 @@
   vars:
     start_mode_templates: "{{ playbook_dir }}/templates"
     start_mode_units:
-      - {name: "{{ probe_unit }}", template: "probe-{{ probe.kind }}.container.j2", mode: "{{ probe.mode }}", schedule: "{{ probe.schedule | default('') }}"}
+      - name: "{{ probe_unit }}"
+        template: "probe-{{ probe.kind }}.{{ 'service' if probe.kind == 'exec' else 'container' }}.j2"
+        mode: "{{ probe.mode }}"
+        schedule: "{{ probe.schedule | default('') }}"
 
 - name: Deploy with quadlet_deploy
   ansible.builtin.include_role:
@@ -27,6 +31,7 @@
     quadlet_deploy_wait_healthy: "{{ [probe_unit] if probe.kind == 'service' else [] }}"
     quadlet_deploy_health_retries: 5
     quadlet_deploy_health_delay: 2
+  when: probe.kind != 'exec'
 
 - name: Install its timer, or remove it
   ansible.builtin.include_role:
@@ -37,3 +42,16 @@
     user_units_timer: "{{ probe_unit }}.timer"
     user_units_schedule: "{{ probe.schedule }}"
   when: probe.schedule is defined
+
+# A plain service of the service user, without a schedule, as roles/firefly/tasks/cron.yml.
+- name: Install the task that is not a container
+  ansible.builtin.include_role:
+    name: user_units
+  vars:
+    user_units_templates: "{{ playbook_dir }}/templates"
+    user_units_files:
+      - {template: probe-exec.service.j2, name: "{{ probe_unit }}.service"}
+      - {template: probe.timer.j2, name: "{{ probe_unit }}.timer"}
+    user_units_timer: "{{ probe_unit }}.timer"
+    user_units_schedule: ""
+  when: probe.kind == 'exec'
