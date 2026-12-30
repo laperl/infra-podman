@@ -345,7 +345,7 @@ svc podman run --rm --network=none --security-opt label=disable -v prod-backup-r
 svc podman exec prod-pg-main psql -U "$superuser" -d "${db}_restaurada" -c "SELECT schemaname, relname, n_live_tup FROM pg_stat_user_tables ORDER BY 1, 2"
 ```
 
-**Paso 3. Cambiarla por la que tienes.** Si la usa una aplicación (desde la fase 2), párala antes: `svc systemctl --user stop prod-<aplicación>.service`.
+**Paso 3. Cambiarla por la que tienes.** Si la usa una aplicación (desde la fase 2), párala antes: `svc systemctl --user stop prod-<aplicación>.service`. Con Firefly, para también su importador: si se arranca o se reinicia, la vuelve a encender (R74).
 
 <!-- test: swap -->
 ```bash
