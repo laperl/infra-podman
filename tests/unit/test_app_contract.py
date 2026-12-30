@@ -44,9 +44,14 @@ def shorts() -> dict[str, str]:
 def needs(role: str, unit: str) -> dict[str, tuple[str, str]]:
     """{short name of what it needs: (Requires or Wants, the variable with its name)} of the text
     of a unit. The variable says what it is: <role>_<short>, <role>_<short>_name, or <role>_name
-    when it is the container of its own role."""
+    when it is the container of its own role. Any other way to start or stop one with another is
+    an error: it would be an arrow that nobody sees."""
     found = {}
-    for kind, variable in re.findall(r"^(Requires|Wants)=\{\{ (\w+) \}\}\.service$", unit, flags=re.M):
+    for line in re.findall(r"^[ \t]*(?:Requires|Wants|BindsTo|PartOf|Requisite|Upholds)[ \t]*=.*$", unit, flags=re.M):
+        read = re.fullmatch(r"(Requires|Wants)=\{\{ (\w+) \}\}\.service", line)
+        if not read:
+            raise AssertionError(f"write it as Requires= or Wants={{{{ variable }}}}.service, one per line (R74): {line!r}")
+        kind, variable = read.groups()
         short = variable.removeprefix(f"{role}_").removesuffix("name").strip("_")
         found[short or shorts()[role]] = (kind, variable)
     return found

@@ -76,7 +76,7 @@ Qué hacer cuando algo falla, ordenado por pieza. Busca el mensaje que ves (Ctrl
 
 | Lo que ves | Por qué | Qué hacer |
 | --- | --- | --- |
-| `… did not pass its healthcheck in … s and has been STOPPED, without rolling back the image (D11).` | El contenedor arrancó pero no está sano. Ansible lo ha parado y no vuelve atrás solo | Mira por qué: `sudo journalctl _SYSTEMD_USER_UNIT=prod-<servicio>.service -n 50`. Si fue un cambio de imagen, vuelve al tag anterior ([`WORKFLOW.md`](WORKFLOW.md)) o mándame los logs |
+| `… did not pass its healthcheck in … s and has been STOPPED, without rolling back the image (D11).` | El contenedor arrancó pero no está sano. Ansible lo ha parado y no vuelve atrás solo | Mira por qué: `sudo journalctl _SYSTEMD_USER_UNIT=prod-<servicio>.service -n 50`. Mientras lo miras, para también lo que lo usa (con Firefly, su importador): podría volver a encenderlo (R74). Si fue un cambio de imagen, vuelve al tag anterior ([`WORKFLOW.md`](WORKFLOW.md)) o mándame los logs |
 | Falla la tarea `Run the generator in dry-run mode` con `unsupported key` | Una plantilla usa una clave que el Podman de esa máquina no entiende. No se ha instalado nada | Mándame la salida: es un fallo del código, el CI debió verlo |
 | `Changed …. If the object already exists, Podman keeps it as it is` | Ha cambiado un fichero de volumen o de red. Podman no cambia uno que ya existe | Es un aviso. Recrearlo borra datos: pídemelo antes |
 | `Could not find the requested service` justo después de instalar una unidad | El systemd de `svc_runner` busca sus unidades en otra carpeta: alguna variable `XDG_*` global apunta a otro usuario | `grep XDG_ /etc/environment` tiene que salir vacío ([`COMPATIBILITY.md`](COMPATIBILITY.md)) |
