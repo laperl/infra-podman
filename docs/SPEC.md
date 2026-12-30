@@ -108,7 +108,7 @@ El rol `quadlet_deploy`, para cada servicio:
 4. Ejecuta `daemon-reload` y reinicia solo lo que cambió, mediante handlers con `ansible.builtin.systemd_service` y `scope: user`. Hay que gestionar `XDG_RUNTIME_DIR` al cambiar de usuario.
 5. Una red cuyo fichero cambia **se vuelve a crear**: Podman no modifica una red que ya existe, así que sin eso el cambio no tendría efecto. Para ello se paran y se arrancan los contenedores que la usan, y el `plan` lo anuncia. Una red que el rol ya no quiere se borra. Una red no guarda datos; un volumen sí, y nunca se toca así (R59).
 6. Al destruir un servicio, elimina el `.container` pero **nunca el `.volume`**, salvo purga explícita.
-7. Arranca y reinicia según su **modo de arranque** (R72, [`START_MODE.md`](START_MODE.md)): `always` (por defecto) u `on_demand`, y `schedule` si es una tarea. Solo `always` lleva `[Install]`. Un `apply` no arranca lo que está en `on_demand` y parado. Lo que no vale se rechaza en el `plan`, antes de escribir nada.
+7. Arranca y reinicia según su **modo de arranque** (R72, [`START_MODE.md`](START_MODE.md)): `always` (por defecto) u `on_demand`, y `schedule` si es una tarea. Solo `always` lleva `[Install]`. Un `apply` no arranca lo que está en `on_demand` y parado, salvo que lo necesite algo que ese `apply` arranca o reinicia (R74). Lo que no vale se rechaza en el `plan`, antes de escribir nada.
 
 Un segundo `apply` sin cambios debe dar **cero cambios** (idempotencia).
 
@@ -117,7 +117,10 @@ Un segundo `apply` sin cambios debe dar **cero cambios** (idempotencia).
 Esta sección debe copiarse a `docs/COMPATIBILITY.md`.
 
 - **Prohibido** usar funciones de Quadlet posteriores a 4.9. En concreto, `Notify=healthy` y los ficheros `.pod` llegaron con Podman 5.0. Cualquier clave se comprueba en la documentación de 4.9.
-- **Dependencias entre servicios** (por ejemplo, Firefly espera a Postgres): `Requires=` y `After=` más un `ExecStartPre` que espere, con tiempo máximo, a que la dependencia esté sana. Fija `TimeoutStartSec` explícito. Este patrón está pendiente de validar (sección 7).
+- **Dependencias entre servicios** (R74, [`START_MODE.md`](START_MODE.md), apartado 4):
+  - **Su base está en Postgres** (Firefly): `Requires=` y `After=` más un `ExecStartPre` que espere, con tiempo máximo, a que esté sano. Fija `TimeoutStartSec` explícito. Comprobado en 4.9 (sección 7).
+  - **Usa otro contenedor de la plataforma** (el Data Importer, Firefly; pgAdmin, Postgres): `Wants=` y `After=`.
+  - **Una tarea:** `Wants=` y `After=` más la misma espera, para que un fallo se vea.
 - **Red rootless:** en 4.9 la salida al exterior de las redes rootless usa slirp4netns. Podman 5.0 cambió a pasta y Podman 6 elimina slirp4netns. Por eso **ninguna plantilla lleva opciones de slirp4netns ni de pasta**: así el cambio de versión no toca el código.
 - **Al actualizar el servidor principal a Podman 5 o superior:** se sustituye el patrón de espera por `Notify=healthy` en un único sitio de las plantillas.
 - **El generador de 4.9 no basta para hacer cumplir estas reglas:** acepta `Notify=healthy` e ignora los `.pod` sin error. El CI añade una comprobación de política propia (`scripts/quadlet_policy.py`). Detalle en `docs/COMPATIBILITY.md`.

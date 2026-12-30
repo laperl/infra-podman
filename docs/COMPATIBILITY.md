@@ -5,7 +5,10 @@ Copia de la sección 4.3 de [`SPEC.md`](SPEC.md), más lo comprobado en la prác
 ## Reglas (SPEC 4.3)
 
 - **Prohibido** usar funciones de Quadlet posteriores a 4.9. En concreto, `Notify=healthy` y los ficheros `.pod` llegaron con Podman 5.0. Cualquier clave se comprueba en la documentación de 4.9.
-- **Dependencias entre servicios** (por ejemplo, Firefly espera a Postgres): `Requires=` y `After=` más un `ExecStartPre` que espere, con tiempo máximo, a que la dependencia esté sana. Fija `TimeoutStartSec` explícito. Probado en `lifecycle` con Firefly (fase 2): con Postgres en pausa, Firefly no arranca y se rinde a su `TimeoutStartSec`; con `Restart=on-failure`, arranca solo cuando Postgres vuelve a estar sano.
+- **Dependencias entre servicios** (R74, [`START_MODE.md`](START_MODE.md), apartado 4):
+  - **Su base está en Postgres** (Firefly): `Requires=` y `After=` más un `ExecStartPre` que espere, con tiempo máximo, a que esté sano. Fija `TimeoutStartSec` explícito. Probado en `lifecycle` con Firefly (fase 2): con Postgres en pausa, Firefly no arranca y se rinde a su `TimeoutStartSec`; con `Restart=on-failure`, arranca solo cuando Postgres vuelve a estar sano.
+  - **Usa otro contenedor de la plataforma** (el Data Importer, Firefly; pgAdmin, Postgres): `Wants=` y `After=`.
+  - **Una tarea:** `Wants=` y `After=` más la misma espera, para que un fallo se vea.
 - **Red rootless:** en 4.9 la salida al exterior de las redes rootless usa slirp4netns. Podman 5.0 cambió a pasta y Podman 6 elimina slirp4netns. Por eso **ninguna plantilla lleva opciones de slirp4netns ni de pasta**: así el cambio de versión no toca el código.
 - **Al actualizar el servidor principal a Podman 5 o superior:** se sustituye el patrón de espera por `Notify=healthy` en un único sitio de las plantillas.
 

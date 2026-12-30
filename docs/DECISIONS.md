@@ -796,7 +796,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 
 - **Decisión:** todo contenedor y toda tarea de `svc_runner` tiene un modo de arranque, y solo hay dos:
   - **`always`** (por defecto): lo arrancan la máquina al encender y cada `apply`. Parado es una avería.
-  - **`on_demand`**: parado hasta que alguien lo pida: el operador, o un temporizador si es una tarea con `schedule`. Un `apply` no lo arranca.
+  - **`on_demand`**: parado hasta que alguien lo pida: el operador, o un temporizador si es una tarea con `schedule`. Un `apply` no lo arranca. Desde la R74, también lo arranca otro que lo necesite.
 - **Servicio o tarea:** es una tarea si su unidad lleva `Type=oneshot`. Lo fija el rol, no el inventario. Un servicio no admite `schedule` (nadie lo pararía) y una tarea no admite `always` (termina).
 - **El horario es del operador:** se escribe en el inventario, con el formato de systemd (`OnCalendar=`), y ningún rol trae una hora. Sin horario, la tarea no tiene temporizador y solo la lanza él; `plan`, `apply` y `check` lo dicen. Sustituye a `backup_time`, `backup_copy_minute` y `cron_time`, que se rechazan: ignorarlos dejaría las copias sin hacer.
 - **La fuente de la verdad es código:** `tests/lifecycle/start-mode/cases.yml` tiene todos los casos y el CI los ejecuta con systemd y Podman de verdad. La regla está en un solo sitio, `plugins/filter/start_mode.py`, y la aplica Ansible en el `plan` y en el `apply`, antes de escribir nada. La página [`START_MODE.md`](START_MODE.md) sale de esos casos. No se toca salvo que falle o aparezca un caso nuevo; entonces se para y se analiza con el operador.
@@ -811,7 +811,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - **Un `task_type` en el inventario:** repetiría lo que ya dice `Type=oneshot`, y podría contradecirlo.
   - **Que el `apply` respete cualquier cosa parada:** un servicio caído en producción se quedaría caído sin avisar.
   - **Recordar si estaba en marcha antes de apagar:** Podman tampoco lo hace (`unless-stopped` es igual que `always`), y siempre parada es más previsible.
-- **Por partes:** aquí, la regla para todos, y `on_demand` en LiteLLM, pgAdmin, la observabilidad, el servidor de copias y onlydev. Postgres, Firefly y su Data Importer la cumplen con `always` y **rechazan** `on_demand` hasta sus PR ([`ROADMAP.md`](ROADMAP.md)).
+- **Por partes:** aquí, la regla para todos, y `on_demand` en LiteLLM, pgAdmin, la observabilidad, el servidor de copias y onlydev. Postgres, Firefly y su Data Importer la cumplen con `always` y **rechazan** `on_demand` hasta sus PR ([`ROADMAP.md`](ROADMAP.md)). El Data Importer ya lo admite (R74).
 - **Aprobada por:** el operador, el 2026-12-25; con este modelo, el 2026-12-29; el horario solo en el inventario, el 2026-12-30.
 - **SPEC:** 4.2.
 
@@ -832,3 +832,29 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - **Esperar a que vuelva Galaxy:** no hay fecha, y no arregla el fallo de fondo.
 - **Aprobada por:** el operador, el 2026-12-29.
 - **SPEC:** 2.
+
+## 2026-12-30
+
+### R74. Lo que otro necesita se arranca con él, y se queda encendido (amplía R72)
+
+- **Decisión:** si algo arranca y lo que necesita está parado, se arranca también, el de su instancia, y se queda encendido. Ejemplo: arrancar el importador `casa` enciende el Firefly `casa`, y este su Postgres.
+  - **`on_demand`** pasa a ser: lo arranca el operador, su horario si es una tarea, u otro servicio o tarea que lo necesite.
+  - **Nada se para por falta de uso.** Una tarea termina sola; un servicio lo para el operador con `systemctl --user stop`, sea `always` u `on_demand`.
+  - **Postgres** no tiene por qué ser `always`. Lo admitirá en su PR.
+  - **Parar algo que otros usan es un `stop` normal:** no se bloquea ni se pregunta. Quien no puede funcionar sin ello se para también; un servicio que solo lo usa sigue y da error hasta que vuelva; una tarea que lo está usando acaba con error.
+- **De dónde sale:** del contrato que cada rol ya tiene (R56) y de `connects_to`. Nada nuevo en el inventario.
+  - Su base está en Postgres (`database: postgres`): `Requires=`, `After=` y la espera a que esté sano (SPEC 4.3).
+  - Cualquier otro de sus `providers`: `Wants=` y `After=`.
+  - Una tarea: `Wants=`, `After=` y la espera.
+  - Una instancia de `connects_to` que no es de sus `providers` solo comparte red: no se arranca.
+- **Motivo:** con `on_demand`, abrir el importador con Firefly parado daba error, y había que saber de memoria qué arrancar antes y en qué orden. systemd ya sabe hacerlo.
+- **Por qué `Wants=` en las tareas:** con `Requires=`, si lo que necesitan no arranca, ni se ejecutan y quedan «paradas, sin error», sin rastro. Con `Wants=` se ejecutan, fallan y `check` lo enseña.
+- **Los casos** están en `tests/lifecycle/start-mode/cases.yml`, como los de la R72, y el CI los provoca de verdad. La tabla y el grafo, en [`START_MODE.md`](START_MODE.md), apartado 4.
+- **Fuentes:** `Requires=`, `Wants=` y `After=`, en [systemd.unit de systemd 255](https://manpages.ubuntu.com/manpages/noble/man5/systemd.unit.5.html). Quadlet pasa `[Unit]` a systemd tal cual, y se nombra el `.service`: [Podman 4.9](https://docs.podman.io/en/v4.9.0/markdown/podman-systemd.unit.5.html).
+- **El Data Importer admite `on_demand`:** al pararlo quedaba con error (137), porque su imagen pide `SIGQUIT` y no le hace caso. Con `--stop-signal=SIGTERM` termina con 0. Sin `SuccessExitStatus=`, que taparía errores de verdad.
+- **Aceptado por el operador:**
+  - Si paró Firefly y después falla el importador, systemd reinicia el importador, y con él Firefly.
+  - Un `apply` que reinicia Firefly corta la tarea que esté trabajando dentro. Se ve como error.
+- **Descartado: parar solo lo que nadie usa.** `always` y `on_demand` dicen quién arranca, no quién para. systemd no distingue quién arrancó algo, así que apagaría también lo que abre el operador; evitarlo pedía un interruptor por servicio y una unidad de gracia. Y ahorra poco: lo que más ocupa (pgAdmin, unos 240 MB) ya lo abre y lo cierra él. Con ello se descartan `StopWhenUnneeded=`, un `.target` como interruptor, «úsalo y déjalo como estaba» y la activación por socket (`systemd-socket-proxyd`).
+- **Aprobada por:** el operador, el 2026-12-30.
+- **SPEC:** 4.2 y 4.3.

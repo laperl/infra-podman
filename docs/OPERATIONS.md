@@ -19,14 +19,16 @@ El día a día: qué hay en marcha, cómo van las copias, cómo lanzar algo a ma
 | `prod-pg-main` (Postgres) | Portátil | **Siempre** | systemd, al encender |
 | `prod-ff-<instancia>` (Firefly III, uno por instancia) | Portátil | **Siempre** | systemd, al encender, cuando Postgres está sano |
 | `prod-ff-<instancia>-cron` (tareas de esa instancia) | Portátil | No es un contenedor: lanza una orden dentro de su Firefly | `prod-ff-<instancia>-cron.timer`, a la hora de su `tasks_schedule` |
-| `prod-pgadmin-<instancia>` (pgAdmin 4, normalmente una) | Portátil | **Siempre** | systemd, al encender |
-| `prod-ffimport-<instancia>` (Data Importer de Firefly, normalmente uno) | Portátil | **Siempre** | systemd, al encender |
+| `prod-pgadmin-<instancia>` (pgAdmin 4, normalmente una) | Portátil | Según su `start_mode` | systemd al encender (`always`), o tú (`on_demand`) |
+| `prod-ffimport-<instancia>` (Data Importer de Firefly, normalmente uno) | Portátil | Según su `start_mode` | systemd al encender (`always`), o tú (`on_demand`) |
 | `prod-backup` (copia diaria) | Portátil | **Duerme** y despierta un rato | `prod-backup.timer`, a la hora de `backup_schedule` |
 | `prod-backup-copy` (envío al servidor principal) | Portátil | **Duerme** y despierta un rato | `prod-backup-copy.timer`, a la hora de `backup_copy_schedule` |
-| `prod-backup-server` (recibe las copias) | Servidor principal | **Siempre** | systemd, al encender |
-| `prod-obs-metrics` y `prod-obs-logs` (el almacén de la observabilidad: VictoriaMetrics y VictoriaLogs, [`OBSERVABILITY.md`](OBSERVABILITY.md)) | Servidor principal | **Siempre** | systemd, al encender |
-| `prod-obs-node` (`node_exporter`), `prod-obs-agent` (`vmagent`), `prod-obs-journal` (Fluent Bit) y, del sistema, `infra-podman-obs-gpu.timer` si hay GPU (los agentes de la observabilidad) | Cada máquina de `obs_agent_hosts` (el servidor principal y, desde la 3b, el portátil) | **Siempre** | systemd, al encender |
-| `prod-litellm-<instancia>` (LiteLLM, la pasarela de modelos: una local y otra externa, [`services/litellm.md`](services/litellm.md)) | Servidor principal | **Siempre** | systemd, al encender |
+| `prod-backup-server` (recibe las copias) | Servidor principal | Según su `start_mode` | systemd al encender (`always`), o tú (`on_demand`) |
+| `prod-obs-metrics` y `prod-obs-logs` (el almacén de la observabilidad: VictoriaMetrics y VictoriaLogs, [`OBSERVABILITY.md`](OBSERVABILITY.md)) | Servidor principal | Según su `start_mode` | systemd al encender (`always`), o tú (`on_demand`) |
+| `prod-obs-node` (`node_exporter`), `prod-obs-agent` (`vmagent`), `prod-obs-journal` (Fluent Bit) y, del sistema, `infra-podman-obs-gpu.timer` si hay GPU (los agentes de la observabilidad) | Cada máquina de `obs_agent_hosts` (el servidor principal y, desde la 3b, el portátil) | Según su `start_mode` | systemd al encender (`always`), o tú (`on_demand`) |
+| `prod-litellm-<instancia>` (LiteLLM, la pasarela de modelos: una local y otra externa, [`services/litellm.md`](services/litellm.md)) | Servidor principal | Según su `start_mode` | systemd al encender (`always`), o tú (`on_demand`) |
+
+El `start_mode` dice quién arranca cada uno, no quién lo para: con `systemctl --user stop` lo paras tú, sea cual sea. Si algo arranca y lo que necesita está parado, se arranca también: el importador enciende su Firefly, y este su Postgres ([`START_MODE.md`](START_MODE.md), apartado 4).
 
 Los horarios están en tu inventario; una tarea sin horario no tiene temporizador y solo la lanzas tú ([`START_MODE.md`](START_MODE.md), apartado 5). Si el portátil estaba apagado a la hora de un temporizador, la tarea se hace al encenderlo. Además, en **tu** usuario del portátil, `infra-podman-backup-notify.timer` mira cada hora cómo van las copias y te avisa en el escritorio si algo falla. No es un contenedor.
 
@@ -137,6 +139,7 @@ Otras:
 | Qué | Orden | Dónde |
 | --- | --- | --- |
 | Arrancar o parar una instancia de `start_mode: on_demand` ([`START_MODE.md`](START_MODE.md)) | `svc systemctl --user start prod-<corto>-<instancia>.service`, o `stop` | La suya |
+| Ver a quién afecta parar algo, antes de pararlo ([`START_MODE.md`](START_MODE.md), apartado 4) | `svc systemctl --user list-dependencies --reverse --all prod-pg-main.service` | La suya |
 | Reiniciar Postgres | `svc systemctl --user restart prod-pg-main.service` | Portátil |
 | Reiniciar el servidor de copias | `svc systemctl --user restart prod-backup-server.service` | Servidor principal |
 | Comprobar ahora el aviso de escritorio | `systemctl --user start infra-podman-backup-notify.service` (tu usuario, sin `svc`) | Portátil |

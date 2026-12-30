@@ -1,19 +1,21 @@
 # Quién arranca cada contenedor
 
-Qué se queda en marcha, qué arrancas tú y qué se lanza a su hora. Vale para **todos** los contenedores y tareas de la plataforma, los de hoy y los que vengan (R72).
+Qué se queda en marcha, qué arrancas tú y qué se lanza a su hora. Vale para **todos** los contenedores y tareas de la plataforma, los de hoy y los que vengan (R72, R74).
 
 > **Esto lo decide el código, no una persona ni una IA.** La fuente de la verdad es [`tests/lifecycle/start-mode/cases.yml`](../tests/lifecycle/start-mode/cases.yml): de ahí salen las tablas de esta página, y el CI ejecuta cada caso con systemd y Podman de verdad. **No se toca.** Si algo se comporta de otra forma, está mal el código. Si aparece un caso que no está, se para y se analiza con el operador antes de escribir nada (apartado 7).
 
 ## 1. En dos frases
 
-- **`start_mode: always`** (por defecto): siempre en marcha. La arrancan la máquina al encender y cada `apply`.
-- **`start_mode: on_demand`**: parada hasta que alguien la pida: tú, o un temporizador si es una tarea con `schedule`.
+- **`start_mode: always`** (por defecto): la arrancan la máquina al encender y cada `apply`.
+- **`start_mode: on_demand`**: parada hasta que alguien la pida: tú, un temporizador si es una tarea con `schedule`, u otra que la necesite (apartado 4).
+
+**El modo dice quién la arranca, no quién la para.** Nada se para por falta de uso: una tarea termina sola, y un servicio lo paras tú con `systemctl --user stop`, sea `always` u `on_demand`.
 
 **Servicio o tarea:** un servicio se queda en marcha (pgAdmin); una tarea hace su trabajo y termina (una copia). No lo eliges tú: lo dice su unidad, que en una tarea lleva `Type=oneshot`.
 
 ```mermaid
 flowchart TD
-    A{¿Termina sola<br>cuando acaba?} -->|No: es un servicio| B{¿La quieres<br>siempre en marcha?}
+    A{¿Termina sola<br>cuando acaba?} -->|No: es un servicio| B{¿Que la arranque<br>la máquina al encender?}
     A -->|Sí: es una tarea| C{¿Tiene que<br>lanzarse sola?}
     B -->|Sí| D[start_mode: always]
     B -->|No, la arranco yo| E[start_mode: on_demand]
@@ -26,14 +28,14 @@ flowchart TD
 <!-- cases: modes -->
 |  | ¿Vale? | Cuándo está en marcha, o por qué no vale |
 | --- | --- | --- |
-| Servicio, `always` | ✅ | Siempre en marcha |
+| Servicio, `always` | ✅ | Desde que se enciende la máquina, hasta que tú la pares |
 | Servicio, `on_demand` | ✅ | Cuando tú lo arranques |
 | Servicio, `always` y `schedule` | ❌ | Error: lo que está siempre en marcha no tiene hora de arrancar |
 | Servicio, `on_demand` y `schedule` | ❌ | Error: nadie lo pararía |
 | Tarea, `always` | ❌ | Error: una tarea termina, no puede estar siempre en marcha |
 | Tarea, `on_demand` | ✅ | Cuando tú la lances |
 | Tarea, `always` y `schedule` | ❌ | Error: una tarea termina, no puede estar siempre en marcha |
-| Tarea, `on_demand` y `schedule` | ✅ | A su hora |
+| Tarea, `on_demand` y `schedule` | ✅ | A su hora, y cuando tú la lances |
 <!-- end -->
 
 Una que no vale para el `plan` y el `apply` **antes de escribir nada**, con un mensaje que dice qué poner. También:
@@ -53,7 +55,7 @@ stateDiagram-v2
     state "Parando" as parando
     state "Parada, con error" as error
     [*] --> parada: apply la instala
-    parada --> arrancando: la máquina, un apply,<br>tú o su hora
+    parada --> arrancando: la máquina, un apply, tú,<br>su hora u otra que la necesita
     arrancando --> marcha: servicio
     arrancando --> parando: la tarea termina bien
     arrancando --> error: la tarea falla
@@ -100,7 +102,16 @@ stateDiagram-v2
 <!-- end -->
 
 - **«Sigue en marcha, sin tocarla»** es literal: el mismo proceso, sin reiniciar.
-- **Tú paras una tarea a medias:** systemd puede marcarla con error, según cómo termine su programa.
+- **Tú paras una tarea a medias:** la tabla dice «Parada, sin error», que es lo que pasa si su programa termina bien al recibir la señal. Si no, queda con error, y se vuelve a lanzar igual:
+
+  | Qué hace su programa | Cómo queda |
+  | --- | --- |
+  | Termina con 0 | Parada, sin error |
+  | No hace caso, pero acaba su trabajo antes de 90 s | Parada, sin error: el `stop` espera a que acabe |
+  | No hace caso y pasan los 90 s (`TimeoutStopSec=`) | Parada, con error |
+  | Sale con otro código, o la mata la señal | Parada, con error |
+
+  Las tareas de Firefly dependen de la versión de Podman, porque trabajan con `podman exec`: con la 4.9.3 quedan sin error, y con la 6.2.1, con error (143).
 - **Un `apply` y la salud:** si tras el `apply` un servicio no pasa su comprobación, se para y el `apply` falla (D11). `check` lo recuerda hasta que vuelva a arrancar.
 
 ### Si cambias su modo o su horario
@@ -122,6 +133,60 @@ El cambio se hace en el inventario y **no vale hasta el `apply`**. Mientras, `ch
 
 - **Pasar a `on_demand` no la para.** Párala tú después del `apply`.
 - **Una fecha única que ya pasó** no bloquea los demás cambios: el `apply` avisa de que esa tarea no se va a ejecutar más, y `check` lo cuenta como problema.
+
+### Si una necesita a otra (R74)
+
+Si algo arranca y lo que necesita está parado, **se arranca también, y se queda encendido**. Solo el de su instancia: el importador `casa` enciende el Firefly de su `connects_to`, y este su Postgres; los demás siguen como estaban.
+
+<!-- graph: dependencies -->
+```mermaid
+flowchart LR
+    ffimport[Data Importer<br>ffimport] -.->|Wants| ff[Firefly III<br>ff]
+    ff_cron[Tareas de Firefly<br>ff-cron] -.->|Wants| ff
+    ff -->|Requires| pg[Postgres<br>pg]
+    pgadmin[pgAdmin 4<br>pgadmin] -.->|Wants| pg
+    litellm[LiteLLM<br>litellm]
+```
+
+- **Flecha continua (`Requires=`):** no puede funcionar sin ello, porque tiene ahí su base. Si lo paras, se para también.
+- **Flecha de puntos (`Wants=`):** lo usa. Si lo paras, un servicio sigue en marcha y da error hasta que vuelva.
+- **Sin flecha:** no necesita a nadie, y nadie la necesita. LiteLLM habla con sus modelos, que no son de la plataforma. La copia sí necesita Postgres, pero aún no lo arranca: es otro PR ([`ROADMAP.md`](ROADMAP.md)).
+- **De dónde sale:** del contrato de cada rol y de `connects_to` ([`services/README.md`](services/README.md), apartado 9). En el inventario no se escribe nada. El grafo se escribe a mano y un test falla si no es el de las unidades.
+- **Solo dentro de una máquina:** systemd no arranca nada en otra.
+
+<!-- cases: dependencies -->
+| Qué pasa | Lo necesitado | Quien no puede funcionar sin él (`Requires=`) | Un servicio que lo usa (`Wants=`) | Una tarea que lo usa (`Wants=`) |
+| --- | --- | --- | --- | --- |
+| Arrancas a quien depende; lo necesitado, parado | Arranca | Arranca | Arranca | Arranca |
+| Lo mismo, con lo necesitado en marcha | Sigue en marcha, sin tocarla | Arranca | Arranca | Arranca |
+| Arrancas a quien depende, que ya estaba en marcha; lo necesitado, parado | Arranca | — | Sigue en marcha, sin tocarla | Sigue en marcha, sin tocarla (a) |
+| Paras a quien depende | Sigue en marcha, sin tocarla | Parada, sin error | Parada, sin error | — (b) |
+| La máquina se enciende; quien depende es `always` y lo necesitado `on_demand` | Arranca | Arranca | Arranca | — |
+| La máquina se enciende; los dos `on_demand` | Parada, sin error | Parada, sin error | Parada, sin error | Parada, sin error |
+| Una tarea se lanza, por su hora o por ti; lo necesitado, parado | Arranca | — | — | Arranca |
+| Paras lo necesitado | Parada, sin error | Parada, sin error | Sigue en marcha, sin tocarla | Parada, con error (c) |
+| Vuelves a arrancar lo necesitado | Arranca | Parada, sin error | Sigue en marcha, sin tocarla | Parada, con error |
+| Un `apply` reinicia lo necesitado | Se reinicia | Se reinicia | Sigue en marcha, sin tocarla | Parada, con error (c) |
+| Un `apply` reinicia a quien depende; lo necesitado, parado | Arranca | Arranca (solo si es `always`) | Se reinicia | — |
+| Lo necesitado falla una vez | Se reinicia | Se reinicia | Sigue en marcha, sin tocarla | Parada, con error (c) |
+| Quien depende falla una vez; lo necesitado, parado | Arranca | — | Se reinicia | — |
+| Lo necesitado no puede arrancar | Parada, con error | Parada, sin error (no llega a arrancar) | Arranca | Parada, con error |
+
+- **(a)** Aún lo estaba esperando; ahora ya puede trabajar.
+- **(b)** Es el caso «Tú la paras» del apartado 4: lo necesitado no influye.
+- **(c)** Mientras lo está usando.
+<!-- end -->
+
+- **Esta tabla manda sobre la de arriba,** que dice qué hace cada una por sí sola.
+- **Una tarea, siempre con `Wants=`:** con `Requires=`, si lo que necesita no arranca, ni se ejecutaría y quedaría «Parada, sin error», sin rastro. Así espera a que esté sano, falla y `check` lo enseña. La de Firefly espera 10 minutos; 15 si Firefly está esperando a su Postgres.
+- **Una tarea que lo está usando** se corta si lo paras, si se cae o si un `apply` lo reinicia. Queda con error, y nadie la relanza: su hora, o tú. Una que ya no lo usa sigue y termina bien.
+- **Firefly puede volver sin que lo pidas:** si lo paraste y después falla el importador, systemd reinicia el importador, y con él su Firefly.
+
+Parar algo que otros usan no se bloquea ni se pregunta. Para ver antes a quién afecta:
+
+```bash
+svc systemctl --user list-dependencies --reverse --all prod-pg-main.service
+```
 
 ## 5. Cómo se escribe
 
@@ -145,12 +210,12 @@ firefly_instances:
 
 | Qué | Dónde se escribe | Hoy admite |
 | --- | --- | --- |
-| LiteLLM, pgAdmin | `start_mode` en su instancia | `always`, `on_demand` |
+| LiteLLM, pgAdmin, Data Importer | `start_mode` en su instancia | `always`, `on_demand` |
 | Almacén de observabilidad | `obs_store_start_mode` | `always`, `on_demand` |
 | Agentes de observabilidad | `obs_agent_start_mode` | `always`, `on_demand` |
 | Servidor de copias | `backup_server_start_mode` | `always`, `on_demand` |
 | Servidor de modelos falso, solo en DEV | `onlydev_model_server_start_mode` | `always`, `on_demand` |
-| Postgres, Firefly y su Data Importer | No se escribe: el `plan` lo rechaza | Solo `always`, hasta su PR ([`ROADMAP.md`](ROADMAP.md)) |
+| Postgres y Firefly | No se escribe: el `plan` lo rechaza | Solo `always`, hasta su PR ([`ROADMAP.md`](ROADMAP.md)) |
 | Copia diaria y su envío | `backup_schedule` y `backup_copy_schedule` | Tareas: con horario, o sin él |
 | Tareas propias de Firefly | `tasks_schedule` en su instancia | Tarea: con horario, o sin él |
 
@@ -203,6 +268,7 @@ flowchart LR
 | [`cases.yml`](../tests/lifecycle/start-mode/cases.yml) | Los casos |
 | [`test_start_mode.py`](../tests/unit/test_start_mode.py) | Que no falte ningún caso, que todo rol use la regla y que esta página diga lo mismo |
 | [`run.py`](../tests/lifecycle/start-mode/run.py) | Cada caso, de verdad: job `start-mode` de `lifecycle` |
+| [`test_app_contract.py`](../tests/unit/test_app_contract.py) | Que cada unidad arranque lo que dice su contrato, y que el grafo sea ese |
 
 **Fuera de la regla,** porque no son contenedores de `svc_runner`: el aviso de escritorio (tu sesión) y la lectura de la GPU (el systemd del sistema).
 
