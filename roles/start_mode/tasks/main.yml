@@ -1,0 +1,31 @@
+---
+# Who starts each container or task (R72): refused here, in plan and in apply, before the
+# calling role writes anything. It only reads. The rule itself: plugins/filter/start_mode.py.
+#
+# Use it like this, before the first task of the role that writes:
+#   - name: Check who starts it (R72)
+#     ansible.builtin.include_role:
+#       name: start_mode
+#     vars:
+#       start_mode_units:
+#         - {name: "{{ myapp_name }}", template: myapp.container.j2, mode: "{{ myapp_start_mode }}"}
+- name: Check the start mode of each unit
+  ansible.builtin.assert:
+    that: start_mode_found | length == 0
+    fail_msg: >-
+      {{ item.name }}: {{ start_mode_found | join('; ') }}. Nothing has been changed (docs/START_MODE.md).
+    quiet: true
+  vars:
+    start_mode_found: >-
+      {{ item.mode | start_mode_problems(lookup('ansible.builtin.file', start_mode_templates ~ '/' ~ item.template),
+                                         item.schedule | default('')) }}
+  loop: "{{ start_mode_units }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Check the schedules on the machine itself
+  ansible.builtin.include_tasks: schedule.yml
+  loop: "{{ start_mode_units | selectattr('schedule', 'defined') | rejectattr('schedule', 'equalto', '') | list }}"
+  loop_control:
+    loop_var: start_mode_unit
+    label: "{{ start_mode_unit.name }}"

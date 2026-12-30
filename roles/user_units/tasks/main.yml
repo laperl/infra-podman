@@ -12,6 +12,7 @@
 #         - {template: myapp-cron.service.j2, name: "{{ myapp_name }}-cron.service"}
 #         - {template: myapp-cron.timer.j2, name: "{{ myapp_name }}-cron.timer"}
 #       user_units_timer: "{{ myapp_name }}-cron.timer"
+#       user_units_schedule: "{{ myapp_schedule }}"   # from the inventory; empty: no timer
 # To remove them: the same, with user_units_state: absent (template is not needed).
 - name: Check the interface
   ansible.builtin.assert:
@@ -24,9 +25,11 @@
       - user_units_state == 'absent' or user_units_files | selectattr('template', 'undefined') | list | length == 0
       - user_units_timer is match('.*\.timer$')
       - user_units_timer in user_units_files | map(attribute='name')
+      - user_units_state == 'absent' or (user_units_schedule is defined and user_units_schedule is string)
     fail_msg: >-
       user_units needs user_units_files (name and, to install, template), only .timer and
-      .service, and user_units_timer, one of those names
+      .service, user_units_timer, one of those names, and, to install, user_units_schedule
+      (text; empty for no timer)
     quiet: true
 
 # Its home and environment, read in one place (roles/service_user).
@@ -38,10 +41,18 @@
   ansible.builtin.set_fact:
     user_units_dir: "{{ service_user_home }}/.config/systemd/user"
 
+- name: Remove the units, or only the timer of a task that no longer has a schedule
+  ansible.builtin.include_tasks: remove.yml
+  when: user_units_to_remove | length > 0
+
 - name: Install the units
   ansible.builtin.include_tasks: install.yml
-  when: user_units_state == 'present'
+  when: user_units_to_install | length > 0
 
-- name: Remove the units
-  ansible.builtin.include_tasks: remove.yml
-  when: user_units_state == 'absent'
+- name: Say that it has no schedule
+  ansible.builtin.debug:
+    msg: >-
+      {{ user_units_timer | regex_replace('[.]timer$', '') }}: sin horario. Solo se ejecuta si la lanzas tú
+      (svc systemctl --user start {{ user_units_timer | regex_replace('[.]timer$', '.service') }}).
+      Para que se lance sola, escribe su horario en el inventario (docs/START_MODE.md)
+  when: user_units_state == 'present' and not user_units_timed

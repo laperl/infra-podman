@@ -110,7 +110,13 @@ Lo que una instancia no dice lo toma del valor por defecto del rol (`roles/<app>
 
 **`test`** es una instancia más, con datos falsos. Si quieres que ni siquiera comparta Postgres, ponle `connects_to: [pg-test]`, con su propia instancia de Postgres.
 
-## 7. Quitar una instancia
+## 7. Modo de arranque y quitar una instancia
+
+**Quién arranca cada instancia** lo dice su `start_mode`: `always` (por defecto) u `on_demand`, si solo la quieres cuando la arranques tú. Qué pasa en cada caso, cómo se escribe y qué lo admite hoy: [`START_MODE.md`](../START_MODE.md).
+
+Con `on_demand`, su lanzador del menú solo abre el navegador: si está parada, da error de conexión.
+
+**Quitar una instancia:**
 
 - **Borrarla del inventario no la para ni la borra:** el `apply` solo avisa de que sigue en marcha (`left running as they are`), como Postgres.
 - **Retirarla**, mientras sigue declarada: `./deploy.sh apply <app> --retire <instancia>`. Se van el contenedor, sus tareas y su lanzador. Se quedan su base, su volumen y sus secretos, y las demás instancias no se tocan.

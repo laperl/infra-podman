@@ -154,17 +154,20 @@
     quadlet_deploy_units: "{{ obs_agent_quadlet_units }}"
     quadlet_deploy_images: ["{{ node_exporter_image }}", "{{ vmagent_image }}", "{{ fluentbit_image }}"]
     quadlet_deploy_state: present
+    quadlet_deploy_start_mode: "{{ obs_agent_start_mode }}"
 
 - name: Wait until the three agents answer
   ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ item }}"
+    url: "http://127.0.0.1:{{ item.answers }}"
     return_content: true
   register: obs_agent_answer
   until: obs_agent_answer.status == 200
   retries: 30
   delay: 2
   loop:
-    - "{{ obs_agent_node_exporter_port }}/metrics"
-    - "{{ obs_agent_vmagent_port }}/health"
-    - "{{ obs_agent_journal_port }}/api/v1/health"
-  when: not ansible_check_mode
+    - {name: "{{ obs_agent_node_name }}", answers: "{{ obs_agent_node_exporter_port }}/metrics"}
+    - {name: "{{ obs_agent_name }}", answers: "{{ obs_agent_vmagent_port }}/health"}
+    - {name: "{{ obs_agent_journal_name }}", answers: "{{ obs_agent_journal_port }}/api/v1/health"}
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.name in quadlet_deploy_running and not ansible_check_mode

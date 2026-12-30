@@ -79,6 +79,8 @@ PidsLimit={{ pgadmin_pids_limit }}
 
 [Service]
 Restart=on-failure
+{% if pgadmin_start_mode == 'always' %}
 
 [Install]
 WantedBy=default.target
+{% endif %}

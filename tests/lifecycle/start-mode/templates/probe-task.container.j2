@@ -1,0 +1,18 @@
+# A container for tests only (tests/lifecycle/start-mode): it works until told to end.
+[Unit]
+Description=Probe {{ probe.name }}
+
+[Container]
+ContainerName={{ probe_unit }}
+Image={{ restic_image }}
+Label=infra.managed-by=infra-podman
+Label=infra.env={{ infra_env }}
+Label=infra.app=probe-{{ probe.name }}
+Label=probe.version={{ probe_version }}
+Network={{ probe_unit }}-net.network
+Volume={{ probe_home }}/{{ probe.name }}:/ctl:z
+PodmanArgs=--entrypoint=/bin/sh
+Exec=/ctl/probe.sh
+
+[Service]
+Type=oneshot

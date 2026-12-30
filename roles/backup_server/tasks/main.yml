@@ -37,6 +37,15 @@
     fail_msg: "{{ backup_server_port_problems | join('; ') }}. Nothing was changed."
     quiet: true
 
+# Before anything is written (R72, docs/START_MODE.md).
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_units:
+      - {name: "{{ backup_server_name }}", template: backup-server.container.j2, mode: "{{ backup_server_start_mode }}"}
+  when: backup_server_state == 'present'
+
 - name: Read the service user
   ansible.builtin.include_role:
     name: service_user

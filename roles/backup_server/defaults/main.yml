@@ -6,6 +6,9 @@
 
 backup_server_state: present
 
+# Who starts it (R72, docs/START_MODE.md): always, or on_demand to start it yourself.
+backup_server_start_mode: always
+
 # Where it listens (docs/services/README.md, section 4; R55). Data: the port also goes into
 # backup_remote_url of the clients. Its port follows the port plan (R63,
 # playbooks/group_vars/all/ports.yml): 17000 in DEV, 18000 in prod.

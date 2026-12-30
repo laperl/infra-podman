@@ -496,7 +496,7 @@ Cambias `infra_site` en el repo de datos y renombras el grupo en KeePassXC con e
 
 ## 17. Backups locales (fase 1e1)
 
-Una copia diaria, a las 13:00, de todas las bases de cada instancia y, en el portátil, de tu repo de datos (SPEC 4.11). Se guarda cifrada con restic en el volumen `<entorno>-backup-repo`. Si a esa hora la máquina estaba apagada, la copia se hace al encenderla. La copia al servidor principal está en el paso 18.
+Una copia, a la hora que escribas, de todas las bases de cada instancia y, en el portátil, de tu repo de datos (SPEC 4.11). Se guarda cifrada con restic en el volumen `<entorno>-backup-repo`. Si a esa hora la máquina estaba apagada, la copia se hace al encenderla. La copia al servidor principal está en el paso 18.
 
 ### 17.1 La clave de restic en KeePassXC
 
@@ -527,6 +527,10 @@ En `~/infra-podman-data` (con `vm` y `laptop`, tus alias):
    backup_data_repo: true   # copia también el repo de datos
    backup_notify: true      # aviso de escritorio si una copia falla o es antigua
    ```
+4. `inventory/dev/group_vars/all.yml` y `inventory/prod/group_vars/all.yml`: cuándo se hace la copia. **Sin esta línea no se hace sola** ([`START_MODE.md`](START_MODE.md), apartado 5):
+   ```yaml
+   backup_schedule: "*-*-* 13:00:00"        # cada día a las 13:00
+   ```
 
 Hay un ejemplo de cada fichero en [`inventory.example/`](../inventory.example/README.md). Después, commit firmado (`docs/WORKFLOW.md`, «Cambiar datos»).
 
@@ -539,12 +543,12 @@ Hay un ejemplo de cada fichero en [`inventory.example/`](../inventory.example/RE
 ./deploy.sh apply backup  --env dev --limit vm    # changed=0
 ```
 
-En `vm`, con la función `svc` del paso 12, lanza una copia sin esperar a las 13:00 y mira el resultado:
+En `vm`, con la función `svc` del paso 12, lanza una copia sin esperar a su hora y mira el resultado:
 
 ```bash
 svc systemctl --user start dev-backup.service           # tarda unos segundos; sin salida si va bien
 cat /var/lib/infra-podman/backup-status/dev-backup.status   # result=ok
-svc systemctl --user list-timers dev-backup.timer       # la próxima, mañana a las 13:00
+svc systemctl --user list-timers dev-backup.timer       # la próxima
 ```
 
 ### 17.4 En el portátil, después del merge y del tag
@@ -651,6 +655,10 @@ En `~/infra-podman-data`:
        publish: ["127.0.0.1:17000:8000"]   # DEV: 17xxx (NAMING.md, apartado 10)
    backup_remote_url: http://127.0.0.1:8000
    backup_remote_network: container:dev-backup-server
+   ```
+5. `inventory/dev/group_vars/all.yml` y `inventory/prod/group_vars/all.yml`: cuándo se envía. **Sin esta línea no se envía sola:**
+   ```yaml
+   backup_copy_schedule: "*-*-* *:30:00"    # cada hora, en el minuto 30
    ```
 
 Hay un ejemplo de cada fichero en [`inventory.example/`](../inventory.example/README.md). Después, commit firmado (`docs/WORKFLOW.md`, «Cambiar datos»).

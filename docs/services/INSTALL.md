@@ -19,7 +19,7 @@ Primero DEV, luego producción ([`WORKFLOW.md`](../WORKFLOW.md)).
 | Red | `prod-ff-laptop-pg-laptop-net` | El único camino de Firefly: a su Postgres, sin internet |
 | Puerto | `127.0.0.1:18100` | Por donde entras tú con el navegador, solo desde el portátil |
 | Justificantes | volumen `prod-ff-laptop-uploads` | Los ficheros que adjuntas en Firefly |
-| Tareas diarias | `prod-ff-laptop-cron.timer`, a las 05:30 | Movimientos recurrentes, presupuestos y avisos de Firefly |
+| Tareas diarias | `prod-ff-laptop-cron.timer`, a la hora de `tasks_schedule` | Movimientos recurrentes, presupuestos y avisos de Firefly |
 | Lanzador | «Firefly III (laptop)» en el menú | Abre Firefly en tu navegador |
 
 ## 2. Los nombres que eliges tú
@@ -192,7 +192,7 @@ git verify-commit HEAD
 | `log_level` | `notice` | Cuánto escribe en el log |
 | `memory`, `cpus`, `pids_limit` | `512m`, `1`, `200` | Límites. Medido en DEV: unos 70 MB y 12 procesos |
 | `start_timeout` | `300` | Segundos que espera a que Postgres esté sano al arrancar |
-| `cron_time` | `05:30` | Hora de sus tareas diarias |
+| `tasks_schedule` | ninguno: solo cuando tú las lances | Cuándo se hacen sus tareas, como `"*-*-* 05:30:00"` ([`START_MODE.md`](../START_MODE.md), apartado 5) |
 | `launcher` | `true` | `false` para no poner lanzador |
 | `launcher_name` | `Firefly III (<instancia>)` | Su nombre en el menú |
 | `launcher_command` | `[xdg-open]` | El navegador, como lista de palabras y sin la dirección |
@@ -237,7 +237,7 @@ svc podman ps --filter label=infra.component=app       # prod-ff-laptop … (hea
 svc podman healthcheck run prod-pg-laptop && echo sano  # Postgres sano
 svc podman port prod-ff-laptop                          # 8080/tcp -> 127.0.0.1:18100
 curl -s http://127.0.0.1:18100/health; echo             # OK
-svc systemctl --user list-timers 'prod-ff-*'            # sus tareas: mañana a las 05:30
+svc systemctl --user list-timers 'prod-ff-*'            # sus tareas: cuándo tocan, si tienen tasks_schedule
 ```
 
 La función `svc` está en [`SETUP.md`](../SETUP.md), paso 12. Comprobación completa: [`OPERATIONS.md`](../OPERATIONS.md), apartado 4.

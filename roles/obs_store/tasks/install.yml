@@ -131,22 +131,25 @@
       - "{{ victoriametrics_image }}"
       - "{{ victorialogs_image }}"
     quadlet_deploy_state: present
+    quadlet_deploy_start_mode: "{{ obs_store_start_mode }}"
 
 # Both answer "OK" on /health once they can take data. Asked from the machine, on the first
 # <address>:<host port> of each publish list, so it does not depend on what each minimal image
 # carries inside (R62).
 - name: Wait until both bases answer
   ansible.builtin.uri:
-    url: "http://{{ item.split(':')[0] }}:{{ item.split(':')[1] }}/health"
+    url: "http://{{ item.publish.split(':')[0] }}:{{ item.publish.split(':')[1] }}/health"
     return_content: true
   register: obs_store_health
   until: obs_store_health.status == 200 and 'OK' in obs_store_health.content
   retries: 30
   delay: 2
   loop:
-    - "{{ obs_store_metrics_publish[0] }}"
-    - "{{ obs_store_logs_publish[0] }}"
-  when: not ansible_check_mode
+    - {name: "{{ obs_store_metrics_name }}", publish: "{{ obs_store_metrics_publish[0] }}"}
+    - {name: "{{ obs_store_logs_name }}", publish: "{{ obs_store_logs_publish[0] }}"}
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.name in quadlet_deploy_running and not ansible_check_mode
 
 # Asked to VictoriaMetrics itself, as /vmui does: a file it cannot read (SELinux, owner) or
 # does not accept makes it serve none, and the web shows its own dashboards without a word
@@ -157,7 +160,7 @@
     return_content: true
   register: obs_store_dashboards_served
   failed_when: false
-  when: not ansible_check_mode
+  when: obs_store_metrics_name in quadlet_deploy_running and not ansible_check_mode
 
 - name: Require every dashboard to be served
   vars:
@@ -173,7 +176,7 @@
       | default(obs_store_dashboards_served.msg | default('nothing')) | trim | truncate(300) }}.
       docs/TROUBLESHOOTING.md, section 14.
     quiet: true
-  when: not ansible_check_mode
+  when: obs_store_metrics_name in quadlet_deploy_running and not ansible_check_mode
 
 - name: Expose them through Tailscale
   ansible.builtin.include_role:

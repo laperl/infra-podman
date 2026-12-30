@@ -63,6 +63,17 @@
     quiet: true
   when: obs_agent_state == 'present'
 
+# Before anything is written (R72, docs/START_MODE.md).
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_units:
+      - {name: "{{ obs_agent_name }}", template: obs-agent.container.j2, mode: "{{ obs_agent_start_mode }}"}
+      - {name: "{{ obs_agent_journal_name }}", template: obs-journal.container.j2, mode: "{{ obs_agent_start_mode }}"}
+      - {name: "{{ obs_agent_node_name }}", template: obs-node.container.j2, mode: "{{ obs_agent_start_mode }}"}
+  when: obs_agent_state == 'present'
+
 - name: Read the service user
   ansible.builtin.include_role:
     name: service_user

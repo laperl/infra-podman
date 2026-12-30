@@ -38,7 +38,8 @@
       machine it administers, at least one, like [pg-main]
       {{ ('(' ~ pgadmin_connects_to | connects_to_problems(pgadmin_id, infra_apps, hostvars[inventory_hostname]) | join('; ') ~ ')')
          if pgadmin_connects_to | connects_to_problems(pgadmin_id, infra_apps, hostvars[inventory_hostname]) else '' }};
-      no pg_hba: it enters as the superuser (R37); backup a list of names, of [data]; log_level
+      no pg_hba: it enters as the superuser (R37);
+      backup a list of names, of [data]; log_level
       10, 20, 30, 40 or 50; memory like 512m; cpus a number; pids_limit above 0; launcher_name
       without [ ] or =; launcher_command a list of words with only letters, digits and
       ._/:=@+,- (no spaces, quotes or %), without the address.
@@ -57,6 +58,15 @@
     that: pgadmin_port_problems | length == 0
     fail_msg: "{{ pgadmin_port_problems | join('; ') }}. Nothing was changed."
     quiet: true
+
+# Before anything is written (R72, docs/START_MODE.md).
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_units:
+      - {name: "{{ pgadmin_name }}", template: pgadmin.container.j2, mode: "{{ pgadmin_start_mode }}"}
+  when: pgadmin_state == 'present'
 
 - name: Read the service user
   ansible.builtin.include_role:
@@ -81,6 +91,7 @@
       - "{{ pgadmin_name }}"
     quadlet_deploy_health_retries: 36
     quadlet_deploy_state: "{{ pgadmin_state }}"
+    quadlet_deploy_start_mode: "{{ pgadmin_start_mode }}"
     # Its pairs (docs/NETWORK.md): one the inventory no longer has goes, once nobody uses it.
     quadlet_deploy_pair_owner: "{{ pgadmin_id }}"
     quadlet_deploy_pair_networks: "{{ pgadmin_pair_networks }}"

@@ -1,0 +1,9 @@
+[Unit]
+Description=Probe {{ probe.name }}
+
+[Timer]
+OnCalendar={{ probe.schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

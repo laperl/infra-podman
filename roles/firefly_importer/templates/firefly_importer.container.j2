@@ -84,6 +84,8 @@ PidsLimit={{ firefly_importer_pids_limit }}
 
 [Service]
 Restart=on-failure
+{% if firefly_importer_start_mode == 'always' %}
 
 [Install]
 WantedBy=default.target
+{% endif %}

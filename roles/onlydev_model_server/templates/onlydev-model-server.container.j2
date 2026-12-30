@@ -43,6 +43,8 @@ PidsLimit=256
 
 [Service]
 Restart=on-failure
+{% if onlydev_model_server_start_mode == 'always' %}
 
 [Install]
 WantedBy=default.target
+{% endif %}

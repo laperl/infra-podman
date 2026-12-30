@@ -1,5 +1,5 @@
 ---
-# Copy to the backup server (R44): its folder for the result and its hourly timer. The
+# Copy to the backup server (R44): its folder for the result and its timer. The
 # container unit is installed by quadlet_deploy with the others (install.yml).
 - name: Create the folder for the result of the copy
   ansible.builtin.file:
@@ -9,7 +9,7 @@
   become: true
   become_user: "{{ service_user }}"
 
-- name: Install, enable and start the hourly copy timer
+- name: Install its timer, or none without a schedule
   ansible.builtin.include_role:
     name: user_units
   vars:
@@ -17,3 +17,4 @@
       - template: backup-copy.timer.j2
         name: "{{ backup_copy_name }}.timer"
     user_units_timer: "{{ backup_copy_name }}.timer"
+    user_units_schedule: "{{ backup_copy_schedule }}"

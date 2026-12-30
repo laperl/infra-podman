@@ -1,0 +1,57 @@
+---
+# Included by main.yml for each task with a schedule. Its machine says whether the schedule is
+# well written and when it comes next: its systemd, its clock and its time zone.
+- name: Read the service user
+  ansible.builtin.include_role:
+    name: service_user
+
+- name: Ask systemd when its next time is
+  ansible.builtin.command:
+    argv: [systemd-analyze, calendar, --, "{{ start_mode_unit.schedule }}"]
+  environment:
+    LC_ALL: C
+  register: start_mode_next
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Require a schedule that systemd understands
+  ansible.builtin.assert:
+    that: start_mode_next.rc == 0
+    fail_msg: >-
+      {{ start_mode_unit.name }}: schedule "{{ start_mode_unit.schedule }}" is not one that systemd understands
+      ({{ start_mode_next.stderr | trim }}). Examples: "*-*-* 05:30:00" (every day), "Mon *-*-* 05:30:00"
+      (every Monday). Nothing has been changed (docs/START_MODE.md).
+    quiet: true
+
+- name: Read the schedule it has now
+  ansible.builtin.command:
+    argv: [cat, "{{ service_user_home }}/.config/systemd/user/{{ start_mode_unit.name }}.timer"]
+  become: true
+  become_user: "{{ service_user }}"
+  register: start_mode_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# systemd-analyze ends with 0 also when the answer is never. One that is new or has just been
+# changed is a mistake. One that has already run its last time must not block every other
+# change of its role: it is said, and the check playbook counts it as a problem.
+- name: Refuse a new schedule that will never come
+  ansible.builtin.assert:
+    that: not start_mode_never or start_mode_same
+    fail_msg: >-
+      {{ start_mode_unit.name }}: schedule "{{ start_mode_unit.schedule }}" will never come from today on, so the
+      task would never run. Change it, or remove it. Nothing has been changed (docs/START_MODE.md).
+    quiet: true
+  vars: &start_mode_answer
+    start_mode_never: "{{ start_mode_next.stdout is search('(?m)^\\s*Next elapse: never\\s*$') }}"
+    start_mode_same: "{{ ('OnCalendar=' ~ start_mode_unit.schedule) in start_mode_installed.stdout_lines }}"
+
+- name: Say that it will not run any more
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ start_mode_unit.name }} is scheduled for "{{ start_mode_unit.schedule }}", which will never come
+      again: it will not run any more. Change its schedule in the inventory, or remove it, and apply.
+  when: start_mode_never and start_mode_same
+  vars: *start_mode_answer

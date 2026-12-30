@@ -1,11 +1,11 @@
 # {{ ansible_managed | default('Managed by infra-podman') }}
-# Starts {{ backup_copy_name }}.service every hour, at minute {{ backup_copy_minute }}
-# (SPEC 4.11, R44). Persistent: an hour missed while the machine was off runs at start.
+# Starts {{ backup_copy_name }}.service at backup_copy_schedule, of the inventory (SPEC 4.11,
+# R44). Persistent: a run missed while the machine was off happens when it starts again.
 [Unit]
 Description=Hourly copy of the backups to the backup server ({{ infra_env }})
 
 [Timer]
-OnCalendar=*-*-* *:{{ '%02d' | format(backup_copy_minute | int) }}:00
+OnCalendar={{ backup_copy_schedule }}
 Persistent=true
 
 [Install]

@@ -5,9 +5,13 @@
 
 backup_state: present
 
-# When the daily run starts (systemd OnCalendar). Persistent: a run missed because the
+# When the backup starts, as systemd writes it (OnCalendar=): "*-*-* 13:00:00" is every day at
+# 13:00. The hour is the operator's: he writes it in the inventory. Empty: no timer, it runs
+# only when he starts it (R72, docs/START_MODE.md). Persistent: a run missed because the
 # machine was off happens at the next start.
-backup_time: "13:00"
+backup_schedule: ""
+# It and its copy to the server are tasks: nobody keeps them running.
+backup_start_mode: on_demand
 
 # Retention of the local repository (R28): 7 daily, 12 monthly and 5 yearly.
 backup_keep_daily: 7
@@ -24,7 +28,7 @@ backup_notify: false
 backup_notify_max_age_hours: 36
 
 # Copy to the backup server (phase 1e2, R44): only when backup_remote_url is set, in
-# host_vars of the data repository. Every hour, if the server answers, restic copies
+# host_vars of the data repository. At its hour, if the server answers, restic copies
 # there the snapshots it does not have yet. The local repository is never changed.
 #   backup_remote_url: the server, without a path. In prod, the main server through Tailscale:
 #     http://<Tailscale IP of the main server>:<its port, backup_server_networking>. In dev and CI, where
@@ -45,8 +49,9 @@ backup_remote_max_size_gb: "{{ backup_server_max_size_gb | default(30) }}"
 backup_remote_warn_percent: 80
 # Notification when the last good copy to the server is older than this (7 days).
 backup_remote_max_age_hours: 168
-# Minute of every hour when the copy runs: away from the local backup at backup_time.
-backup_copy_minute: 30
+# When the copy runs, like backup_schedule: "*-*-* *:30:00" is every hour, at minute 30. Not at
+# the same time as the local backup. Empty: only when the operator starts it.
+backup_copy_schedule: ""
 
 # Resource limits of the two restic containers, backup and backup-copy (R46). Memory and
 # CPU go through PodmanArgs= (docs/COMPATIBILITY.md: no Memory= key in 4.9); the number of

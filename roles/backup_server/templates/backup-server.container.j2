@@ -42,6 +42,8 @@ NoNewPrivileges=true
 [Service]
 Restart=on-failure
 TimeoutStartSec=120
+{% if backup_server_start_mode == 'always' %}
 
 [Install]
 WantedBy=default.target
+{% endif %}

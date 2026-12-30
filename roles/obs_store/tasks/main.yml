@@ -56,6 +56,16 @@
     quiet: true
   when: obs_store_state == 'present'
 
+# Before anything is written (R72, docs/START_MODE.md).
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_units:
+      - {name: "{{ obs_store_metrics_name }}", template: obs-metrics.container.j2, mode: "{{ obs_store_start_mode }}"}
+      - {name: "{{ obs_store_logs_name }}", template: obs-logs.container.j2, mode: "{{ obs_store_start_mode }}"}
+  when: obs_store_state == 'present'
+
 - name: Read the service user
   ansible.builtin.include_role:
     name: service_user

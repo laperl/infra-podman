@@ -1,0 +1,39 @@
+---
+# Included by probes.yml for each probe: what the role of an application does.
+- name: Set the values of the probe
+  ansible.builtin.set_fact:
+    probe: "{{ probe_item | combine({'mode': probe_modes[probe_item.name] | default(probe_item.mode)}) }}"
+    probe_unit: "{{ infra_env }}-probe-{{ probe_item.name }}"
+    probe_home: "{{ service_user_home }}/probes"
+
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_templates: "{{ playbook_dir }}/templates"
+    start_mode_units:
+      - {name: "{{ probe_unit }}", template: "probe-{{ probe.kind }}.container.j2", mode: "{{ probe.mode }}", schedule: "{{ probe.schedule | default('') }}"}
+
+- name: Deploy with quadlet_deploy
+  ansible.builtin.include_role:
+    name: quadlet_deploy
+  vars:
+    quadlet_deploy_templates: "{{ playbook_dir }}/templates"
+    quadlet_deploy_units:
+      - {template: "probe-{{ probe.kind }}.container.j2", name: "{{ probe_unit }}.container"}
+      - {template: probe.network.j2, name: "{{ probe_unit }}-net.network"}
+    quadlet_deploy_images: ["{{ restic_image }}"]
+    quadlet_deploy_start_mode: "{{ probe.mode }}"
+    quadlet_deploy_wait_healthy: "{{ [probe_unit] if probe.kind == 'service' else [] }}"
+    quadlet_deploy_health_retries: 5
+    quadlet_deploy_health_delay: 2
+
+- name: Install its timer, or remove it
+  ansible.builtin.include_role:
+    name: user_units
+  vars:
+    user_units_templates: "{{ playbook_dir }}/templates"
+    user_units_files: [{template: probe.timer.j2, name: "{{ probe_unit }}.timer"}]
+    user_units_timer: "{{ probe_unit }}.timer"
+    user_units_schedule: "{{ probe.schedule }}"
+  when: probe.schedule is defined

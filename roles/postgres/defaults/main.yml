@@ -5,6 +5,10 @@
 postgres_instance: main
 postgres_state: present
 
+# Who starts it (R72, docs/START_MODE.md). Always, and not a setting yet: the daily backup and the
+# applications need it running.
+postgres_start_mode: always
+
 # The administrator role (docs/POSTGRES.md, section 1). A name chosen by the operator, so
 # it is DATA: each instance declares it in the data repository (superuser:). No default
 # here, the role refuses to run without it. Applications never use it.

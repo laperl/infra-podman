@@ -16,6 +16,7 @@ Lee `docs/SPEC.md` antes de cualquier tarea. Es la fuente de verdad: lo que no e
 - **Solo software libre y gratuito.** Ansible comunitario; nada de Automation Platform, Automation Hub ni imágenes con suscripción.
 - **Skills de terceros: ninguna salvo que sea imprescindible** (R71). Antes de descargar o instalar una, di al operador cuál, de dónde viene y qué ejecuta, y espera a que lo apruebe. Las skills del repo las comprueba `tests/unit/test_skills.py`.
 - **Nunca se adapta un test para que pase.** Si un test falla, se cambia el código hasta que lo pase. Si crees que lo que está mal es el test, para y pregunta al operador.
+- **Quién arranca cada contenedor (`start_mode`) y cada temporizador no se toca** (R72, `docs/START_MODE.md`). Lo decide el código: la fuente de la verdad es `tests/lifecycle/start-mode/cases.yml`, y no lo que recuerdes. Si algo se comporta de otra forma o aparece un caso que no está, para y analízalo con el operador antes de escribir nada.
 - **Si el CI falla 5 veces por lo mismo**, para y pregunta.
 
 ## Qué leer para cada tarea
@@ -30,6 +31,7 @@ No leas todo el repo: lee lo que pide la tarea. Cada cosa se explica en un solo 
 | Añadir una aplicación nueva | `docs/services/ADD_APP.md`: la lista ordenada, de la ficha a la entrega |
 | Postgres, bases o usuarios | `docs/POSTGRES.md` y `roles/postgres/` |
 | La red (`connects_to`, `pg_hba`, `inbound`, `egress`) | `docs/NETWORK.md`: reglas, casos y orden de los `apply`; `plugins/filter/networking.py` |
+| Qué arranca solo, qué arranca el operador, tareas y temporizadores | `docs/START_MODE.md` y `tests/lifecycle/start-mode/cases.yml` |
 | Métricas o logs (observabilidad) | `docs/OBSERVABILITY.md` (cómo funciona, diagrama y qué hacer al añadir una aplicación o una máquina) y SPEC 4.8 |
 | Backups o restaurar | `docs/BACKUPS.md` (cómo funcionan), SPEC 4.11, `roles/backup/`, `roles/backup_server/` y `docs/OPERATIONS.md`, apartado 5 |
 | Secretos | SPEC 4.5, `docs/SECRETS_INVENTORY.md` y `playbooks/secrets.yml` |

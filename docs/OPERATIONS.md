@@ -18,17 +18,17 @@ El día a día: qué hay en marcha, cómo van las copias, cómo lanzar algo a ma
 | --- | --- | --- | --- |
 | `prod-pg-main` (Postgres) | Portátil | **Siempre** | systemd, al encender |
 | `prod-ff-<instancia>` (Firefly III, uno por instancia) | Portátil | **Siempre** | systemd, al encender, cuando Postgres está sano |
-| `prod-ff-<instancia>-cron` (tareas de esa instancia) | Portátil | No es un contenedor: lanza una orden dentro de su Firefly | `prod-ff-<instancia>-cron.timer`, cada día a las 05:30 |
+| `prod-ff-<instancia>-cron` (tareas de esa instancia) | Portátil | No es un contenedor: lanza una orden dentro de su Firefly | `prod-ff-<instancia>-cron.timer`, a la hora de su `tasks_schedule` |
 | `prod-pgadmin-<instancia>` (pgAdmin 4, normalmente una) | Portátil | **Siempre** | systemd, al encender |
 | `prod-ffimport-<instancia>` (Data Importer de Firefly, normalmente uno) | Portátil | **Siempre** | systemd, al encender |
-| `prod-backup` (copia diaria) | Portátil | **Duerme** y despierta un rato | `prod-backup.timer`, cada día a las 13:00 |
-| `prod-backup-copy` (envío al servidor principal) | Portátil | **Duerme** y despierta un rato | `prod-backup-copy.timer`, cada hora a y media |
+| `prod-backup` (copia diaria) | Portátil | **Duerme** y despierta un rato | `prod-backup.timer`, a la hora de `backup_schedule` |
+| `prod-backup-copy` (envío al servidor principal) | Portátil | **Duerme** y despierta un rato | `prod-backup-copy.timer`, a la hora de `backup_copy_schedule` |
 | `prod-backup-server` (recibe las copias) | Servidor principal | **Siempre** | systemd, al encender |
 | `prod-obs-metrics` y `prod-obs-logs` (el almacén de la observabilidad: VictoriaMetrics y VictoriaLogs, [`OBSERVABILITY.md`](OBSERVABILITY.md)) | Servidor principal | **Siempre** | systemd, al encender |
 | `prod-obs-node` (`node_exporter`), `prod-obs-agent` (`vmagent`), `prod-obs-journal` (Fluent Bit) y, del sistema, `infra-podman-obs-gpu.timer` si hay GPU (los agentes de la observabilidad) | Cada máquina de `obs_agent_hosts` (el servidor principal y, desde la 3b, el portátil) | **Siempre** | systemd, al encender |
 | `prod-litellm-<instancia>` (LiteLLM, la pasarela de modelos: una local y otra externa, [`services/litellm.md`](services/litellm.md)) | Servidor principal | **Siempre** | systemd, al encender |
 
-Si el portátil estaba apagado a la hora de un temporizador, la tarea se hace al encenderlo. Además, en **tu** usuario del portátil, `infra-podman-backup-notify.timer` mira cada hora cómo van las copias y te avisa en el escritorio si algo falla. No es un contenedor.
+Los horarios están en tu inventario; una tarea sin horario no tiene temporizador y solo la lanzas tú ([`START_MODE.md`](START_MODE.md), apartado 5). Si el portátil estaba apagado a la hora de un temporizador, la tarea se hace al encenderlo. Además, en **tu** usuario del portátil, `infra-podman-backup-notify.timer` mira cada hora cómo van las copias y te avisa en el escritorio si algo falla. No es un contenedor.
 
 En el portátil:
 
@@ -136,6 +136,7 @@ Otras:
 
 | Qué | Orden | Dónde |
 | --- | --- | --- |
+| Arrancar o parar una instancia de `start_mode: on_demand` ([`START_MODE.md`](START_MODE.md)) | `svc systemctl --user start prod-<corto>-<instancia>.service`, o `stop` | La suya |
 | Reiniciar Postgres | `svc systemctl --user restart prod-pg-main.service` | Portátil |
 | Reiniciar el servidor de copias | `svc systemctl --user restart prod-backup-server.service` | Servidor principal |
 | Comprobar ahora el aviso de escritorio | `systemctl --user start infra-podman-backup-notify.service` (tu usuario, sin `svc`) | Portátil |
@@ -149,7 +150,7 @@ Repásalo tras un reinicio, tras un `apply` o cuando quieras quedarte tranquilo.
 
 | Bloque | Qué dice |
 | --- | --- |
-| `SERVICIOS` | Cada contenedor: en marcha o parado, sano o no, por dónde se entra, sus redes y su imagen. `FALTA` si una instancia del inventario no tiene contenedor |
+| `SERVICIOS` | Cada contenedor: en marcha o parado, sano o no, por dónde se entra, sus redes y su imagen. `FALTA` si una instancia del inventario no tiene contenedor. Al final de cada línea, su `start_mode`: `on_demand` y parado sin error no es un problema. `PENDIENTE DE APLICAR` si el inventario dice otro modo que la máquina ([`START_MODE.md`](START_MODE.md)) |
 | `TAREAS PROGRAMADAS` | Cada temporizador: activo o no, cuándo salta, cuándo saltó y cómo terminó |
 | `REDES` y `VOLÚMENES` | Los que hay y de qué instancia son. De cada red, a dónde deja salir, tal como la tiene Podman: `interna (sin salida)`, `salida SOLO a <direcciones>` o `CON SALIDA A TODO` |
 | `COPIAS` | Qué copia el backup de esa máquina, línea a línea, y el resultado de la última copia y del último envío (apartado 2). `FUERA DE LA COPIA`: un volumen que nada copia; se activa con `backup:` en su instancia ([`services/README.md`](services/README.md), apartado 8) |

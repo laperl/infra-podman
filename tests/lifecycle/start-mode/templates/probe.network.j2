@@ -1,0 +1,7 @@
+[Network]
+NetworkName={{ probe_unit }}-net
+Internal=true
+Label=infra.managed-by=infra-podman
+Label=infra.env={{ infra_env }}
+Label=infra.app=probe-{{ probe.name }}
+Label=probe.network={{ probe_network }}

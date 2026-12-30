@@ -17,7 +17,7 @@ firefly_instances:
     # memory: 512m               # resource limits (R46)
     # cpus: "1"
     # pids_limit: 200
-    # cron_time: "05:30"         # its daily scheduled tasks
+    tasks_schedule: "*-*-* 05:30:00"   # its own tasks, every day at 05:30; without it, only by hand
     # launcher_command: [flatpak, run, org.mozilla.firefox, --new-window]   # default [xdg-open]
   # A canary, to try a new image before casa: its own database ff_canary and secrets
   # ff-canary-app-key and ff-canary-db-password.

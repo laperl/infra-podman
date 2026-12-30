@@ -137,6 +137,55 @@ jobs:
       - name: Check the result as the operator would
         run: tests/lifecycle/check-base.sh svc_runner
 
+  # Every case of tests/lifecycle/start-mode/cases.yml, the source of truth of who starts each
+  # container (R72, docs/START_MODE.md), with the real systemd and Podman.
+  start-mode:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'start-mode')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image sets XDG_* for its own user in /etc/environment, and PAM hands it to
+      # every user's systemd manager: svc_runner's would look for its Quadlet units in
+      # /home/runner/.config. A real server does not do this.
+      - name: Make the runner look like a normal server
+        run: |
+          grep '^XDG_' /etc/environment || true
+          sudo sed -i '/^XDG_/d' /etc/environment
+
+      - name: Install Podman 4.9 from Ubuntu 24.04
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq podman
+          podman --version | grep -Eq ' 4\.9\.' || { echo "Expected Podman 4.9"; exit 1; }
+
+      # ansible-core 2.22 needs Python 3.13 or later on the controller; the runner has 3.12.
+      - name: Set up Python 3.14, as in the Ansible image
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Install pinned ansible-core
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet --requirement scripts/requirements-lint.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Service user (playbook base)
+        run: tests/lifecycle/playbook.sh -i tests/lifecycle/inventory.yml playbooks/base.yml
+
+      - name: Every case, as written
+        run: python3 tests/lifecycle/start-mode/run.py
+
+      - name: What systemd and Podman say, if something failed
+        if: failure()
+        run: tests/lifecycle/as-svc.sh journalctl --user --no-pager -n 300 || sudo journalctl --no-pager -n 300
+
   postgres:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'postgres')
@@ -597,6 +646,7 @@ jobs:
           $CHECK egress casa "$ip1" "$ip2"
           tests/lifecycle/playbook.sh -i "$INV" $PG "${EGRESS[@]}" playbooks/check.yml > check.log 2>&1
           $CHECK told casa egress.log check.log
+          $CHECK no-timer canary check.log
           $CHECK isolation canary
           tests/lifecycle/playbook.sh -i "$INV" $PG playbooks/firefly.yml 2>&1 | tee -a all.log
           ! $AS podman network exists dev-ff-casa-egress-net || { echo "::error::dev-ff-casa-egress-net is still there"; exit 1; }
@@ -810,6 +860,10 @@ jobs:
 
       - name: "Manual: deployed and healthy (docs/OPERATIONS.md, 1 and 4)"
         run: tests/lifecycle/check-operations.sh pgadmin
+
+      # R72: the operator starts it; an apply never starts nor stops it, and check knows.
+      - name: "Start mode manual: stopped stays stopped, running stays running, and back to always"
+        run: tests/lifecycle/start-mode.sh pgadmin ci dev-pgadmin-ci tests/lifecycle/pgadmin-vars.yml 2>&1 | tee -a all.log
 
       - name: Retire it, keeping its volume; PostgreSQL keeps running
         run: |
@@ -1096,6 +1150,20 @@ jobs:
 
       - name: Installed, timer on, nothing run yet
         run: $CHECK installed
+
+      # R72, docs/START_MODE.md: the hour is only in the inventory.
+      - name: Without a schedule there is no timer and it says so; the old names are refused
+        run: |
+          tests/lifecycle/playbook.sh -i "$INV" playbooks/backup.yml -e '{"backup_schedule": ""}' 2>&1 | tee manual.log | tee -a all.log
+          grep -q 'dev-backup: sin horario' manual.log || { echo "::error::the apply does not say that it has no schedule"; exit 1; }
+          if $AS systemctl --user cat dev-backup.timer > /dev/null 2>&1; then echo "::error::the timer is still there"; exit 1; fi
+          $AS systemctl --user cat dev-backup.service > /dev/null
+          if ansible-playbook -i "$INV" playbooks/backup.yml -e backup_time=09:15 > refusal.log 2>&1; then
+            echo "::error::backup_time was accepted"; exit 1
+          fi
+          grep -qF 'backup_schedule: "*-*-* 09:15:00"' refusal.log || { cat refusal.log; echo "::error::unexpected refusal"; exit 1; }
+          tests/lifecycle/playbook.sh -i "$INV" playbooks/backup.yml 2>&1 | tee -a all.log
+          $CHECK installed
 
       # What deploy.sh does on the laptop after a successful run.
       - name: A copy of the data repository, as deploy.sh leaves it
@@ -1812,6 +1880,10 @@ jobs:
       - name: "Manual: deployed and healthy (docs/OPERATIONS.md, 1 and 4)"
         run: tests/lifecycle/check-operations.sh litellm
 
+      # R72: the operator starts it; an apply never starts nor stops it, and check knows.
+      - name: "Start mode manual: stopped stays stopped, running stays running, and back to always"
+        run: tests/lifecycle/start-mode.sh litellm ciext dev-litellm-ciext tests/lifecycle/litellm-vars.yml 2>&1 | tee -a all.log
+
       # R66: a model server that does not answer is a warning on apply and a problem in check,
       # never a stop; LiteLLM stays healthy.
       - name: Its model server down, a warning and not a failure
@@ -1854,7 +1926,7 @@ jobs:
           done
 
   lifecycle-ok:
-    needs: [changes, base, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent, litellm]
+    needs: [changes, base, start-mode, postgres, firefly, pgadmin, firefly_importer, backup, backup-copy, obs-store, obs-agent, litellm]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

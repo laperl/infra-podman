@@ -52,6 +52,10 @@ firefly_importer_purging: false
 
 firefly_importer_state: present
 
+# Who starts it (R72, docs/START_MODE.md). Always, and not a setting yet: systemd takes its stop for
+# a failure.
+firefly_importer_start_mode: always
+
 # What this application needs to work (docs/services/README.md, section 9; R56, R59).
 # tests/unit/test_app_contract.py checks it.
 firefly_importer_contract:

@@ -99,6 +99,8 @@ PodmanArgs=--stop-timeout={{ litellm_graceful_shutdown | int + 10 }}
 [Service]
 Restart=on-failure
 TimeoutStopSec={{ litellm_graceful_shutdown | int + 30 }}
+{% if litellm_start_mode == 'always' %}
 
 [Install]
 WantedBy=default.target
+{% endif %}

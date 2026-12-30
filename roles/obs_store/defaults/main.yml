@@ -6,6 +6,9 @@
 
 obs_store_state: present
 
+# Who starts it (R72, docs/START_MODE.md): always, or on_demand to start it yourself.
+obs_store_start_mode: always
+
 # Where the data lives: a folder of this machine, one subfolder per base (metrics/, logs/).
 # Default: the home of the service user, on the internal disk. Its final place is an external
 # disk encrypted with LUKS2 that the operator prepares by hand (docs/OPERATIONS.md): then

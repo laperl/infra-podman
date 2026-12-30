@@ -61,6 +61,15 @@
     fail_msg: "{{ litellm_port_problems | join('; ') }}. Nothing was changed."
     quiet: true
 
+# Before anything is written (R72, docs/START_MODE.md).
+- name: Check who starts it
+  ansible.builtin.include_role:
+    name: start_mode
+  vars:
+    start_mode_units:
+      - {name: "{{ litellm_name }}", template: litellm.container.j2, mode: "{{ litellm_start_mode }}"}
+  when: litellm_state == 'present'
+
 # Its home, ids and environment, read in one place (roles/service_user).
 - name: Read the service user
   ansible.builtin.include_role:
@@ -115,6 +124,7 @@
       - "{{ litellm_name }}"
     quadlet_deploy_health_retries: 36
     quadlet_deploy_state: "{{ litellm_state }}"
+    quadlet_deploy_start_mode: "{{ litellm_start_mode }}"
     # Its pairs (docs/NETWORK.md): one the inventory no longer has goes, once nobody uses it.
     quadlet_deploy_pair_owner: "{{ litellm_id }}"
     quadlet_deploy_pair_networks: "{{ litellm_pair_networks }}"
@@ -141,7 +151,7 @@
   register: litellm_served
   changed_when: false
   failed_when: false
-  when: litellm_state == 'present' and not ansible_check_mode
+  when: litellm_name in quadlet_deploy_running and not ansible_check_mode
 
 - name: Require the models of the inventory
   ansible.builtin.assert:
@@ -157,7 +167,7 @@
     quiet: true
   vars:
     litellm_expected: "{{ litellm_item.models | map(attribute='model_name') | map('string') | sort }}"
-  when: litellm_state == 'present' and not ansible_check_mode
+  when: litellm_name in quadlet_deploy_running and not ansible_check_mode
 
 # Each model server it uses, asked from inside the container (R66): that proves the route its
 # models take, which the machine does not (with Podman 5 and 6, pasta may not let a container
@@ -185,7 +195,7 @@
   register: litellm_servers_seen
   changed_when: false
   failed_when: litellm_servers_seen.rc != 0
-  when: litellm_state == 'present' and not ansible_check_mode and litellm_probed | length > 0
+  when: litellm_name in quadlet_deploy_running and not ansible_check_mode and litellm_probed | length > 0
 
 - name: Warn about the model servers it does not reach
   ansible.builtin.debug:
@@ -197,7 +207,7 @@
   loop: "{{ litellm_probed | zip(litellm_servers_seen.stdout_lines | default([])) | list }}"
   loop_control:
     label: "{{ item.0.name }}"
-  when: litellm_state == 'present' and not ansible_check_mode and item.1 is match('^no')
+  when: litellm_name in quadlet_deploy_running and not ansible_check_mode and item.1 is match('^no')
 
 - name: Expose it through Tailscale
   ansible.builtin.include_role:

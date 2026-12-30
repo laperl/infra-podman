@@ -97,10 +97,10 @@
     quadlet_deploy_absent_networks: "{{ [] if backup_copy_egress | bool else [backup_copy_network] }}"
     quadlet_deploy_images:
       - "{{ restic_image }}"
-    quadlet_deploy_start: false
+    quadlet_deploy_start_mode: "{{ backup_start_mode }}"
     quadlet_deploy_state: present
 
-- name: Install, enable and start the daily timer
+- name: Install its timer, or none without a schedule
   ansible.builtin.include_role:
     name: user_units
   vars:
@@ -108,6 +108,7 @@
       - template: backup.timer.j2
         name: "{{ backup_name }}.timer"
     user_units_timer: "{{ backup_name }}.timer"
+    user_units_schedule: "{{ backup_schedule }}"
 
 - name: Copy to the backup server, or no copy
   ansible.builtin.include_tasks: "{{ 'copy.yml' if backup_remote_url | length > 0 else 'copy_remove.yml' }}"

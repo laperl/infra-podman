@@ -106,6 +106,7 @@
     quadlet_deploy_images:
       - "{{ rest_server_image }}"
     quadlet_deploy_state: present
+    quadlet_deploy_start_mode: "{{ backup_server_start_mode }}"
 
 - name: Restart the server to read the new password hash
   ansible.builtin.systemd_service:
@@ -115,7 +116,7 @@
   environment: "{{ backup_server_env }}"
   become: true
   become_user: "{{ service_user }}"
-  when: backup_server_hash is changed and not ansible_check_mode
+  when: backup_server_hash is changed and backup_server_name in quadlet_deploy_running and not ansible_check_mode
 
 # On the first <address>:<host port> of backup_server_networking.inbound.publish.
 - name: Wait until the server answers
@@ -123,7 +124,7 @@
     host: "{{ backup_server_publish[0].split(':')[0] }}"
     port: "{{ backup_server_publish[0].split(':')[1] | int }}"
     timeout: 60
-  when: not ansible_check_mode
+  when: backup_server_name in quadlet_deploy_running and not ansible_check_mode
 
 - name: Expose it through Tailscale
   ansible.builtin.include_role:

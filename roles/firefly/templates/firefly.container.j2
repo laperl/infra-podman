@@ -91,6 +91,8 @@ PidsLimit={{ firefly_pids_limit }}
 ExecStartPre=/bin/sh -c 'until podman healthcheck run {{ firefly_pg_name }} >/dev/null 2>&1; do sleep 3; done'
 TimeoutStartSec={{ firefly_start_timeout }}
 Restart=on-failure
+{% if firefly_start_mode == 'always' %}
 
 [Install]
 WantedBy=default.target
+{% endif %}
