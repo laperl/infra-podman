@@ -5,7 +5,7 @@
 # what the apply would do.
 #
 # Parameters:
-#   backup_now_reason       pre-upgrade | pre-drop: the reason= tag of the copy
+#   backup_now_reason       pre-upgrade | pre-rollback | pre-drop | pre-purge: the reason= tag of the copy
 #   backup_now_missing_msg  what to say when this machine has no backup service
 #   backup_now_plan_msg     what a plan says
 #   backup_now_failed_msg   what to say when the backup fails (the logs are added)

@@ -82,7 +82,7 @@ svc podman run --rm --network=none --security-opt label=disable -v prod-backup-r
 ```
 
 - Solo lee (`:ro`, `--no-lock`): no cambia nada.
-- Cada línea es una copia de una cosa. Su ruta dice qué es, `/backup/<aplicación>/<forma>/<nombre>`, y su etiqueta `reason=` por qué se hizo: `daily`, `pre-upgrade`, `pre-drop` o `pre-purge`.
+- Cada línea es una copia de una cosa. Su ruta dice qué es, `/backup/<aplicación>/<forma>/<nombre>`, y su etiqueta `reason=` por qué se hizo: `daily`, `pre-upgrade` (antes de actualizar), `pre-rollback` (al volver atrás), `pre-drop` o `pre-purge`.
 - Es la misma orden que [`OPERATIONS.md`](OPERATIONS.md), apartado 2, prueba en el CI con `--latest 1` (solo la última de cada cosa).
 
 **Cuánto ocupa el volumen:**

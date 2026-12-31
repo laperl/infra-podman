@@ -224,7 +224,7 @@ flowchart LR
 
 - **Separación de permisos.** Los volcados los hace el servicio en el portátil, con el rol `backup` de Postgres, que solo lee. El contenedor de restic no tiene red y no llega a Postgres. La copia al servidor principal solo ve el repositorio cifrado, en solo lectura.
 - **El volcado sin cifrar vive solo mientras dura la copia**: al terminar, bien o mal, se borra la carpeta temporal.
-- **Cada cosa es una copia** (snapshot) con su ruta, `/backup/pg-main/pgdump/<base>`, `/backup/pg-main/pgdump/_roles` o `/backup/infra-podman/files/data-repo`, y sus etiquetas: `site`, `env`, `app`, `type` y `reason` (`daily` o `pre-upgrade`).
+- **Cada cosa es una copia** (snapshot) con su ruta, `/backup/pg-main/pgdump/<base>`, `/backup/pg-main/pgdump/_roles` o `/backup/infra-podman/files/data-repo`, y sus etiquetas: `site`, `env`, `app`, `type` y `reason` (los motivos, en [`BACKUPS.md`](BACKUPS.md), apartado 5).
 - **Si el servidor principal no responde**, la copia termina sin error y lo reintenta a la hora siguiente. El aviso solo salta si pasan 7 días sin una copia buena, si una copia falla o si el servidor pasa del 80 % de su tope.
 - **Para leer las copias basta la clave de restic** (`backup-restic-password`). El servidor principal nunca la tiene: no puede leerlas ni borrarlas. En el servidor principal no se borra nada (R26).
 - **Pérdida aceptada:** lo hecho desde la última copia diaria y, si se pierde el portátil, desde la última copia que llegó al servidor principal.

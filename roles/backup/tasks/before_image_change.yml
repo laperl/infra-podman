@@ -62,7 +62,8 @@
   ansible.builtin.include_tasks: run_now.yml
   when: backup_image_changes
   vars:
-    backup_now_reason: pre-upgrade
+    # Its own group in the retention: the copy made when going back never removes the good one.
+    backup_now_reason: "{{ 'pre-rollback' if backup_image_back else 'pre-upgrade' }}"
     backup_now_missing_msg: >-
       {{ backup_image_container }} {{ backup_image_effect | default('would restart on a new image') }}, and there
       is no backup service on {{ inventory_hostname }} to make a copy first. Apply the backup

@@ -92,20 +92,24 @@ Lo que hace cada aplicación sola al cambiar de imagen:
 2. **Vuelve a la versión anterior:** saca el tag anterior (`git checkout v<anterior>`) y `plan` y `apply` de esa aplicación ([`WORKFLOW.md`](WORKFLOW.md), paso 6).
 3. **Si la versión nueva ya migró la base,** la anterior puede no arrancar con ella. Restaura la copia `pre-upgrade` buena (abajo) y arranca la aplicación.
 
-**Al volver atrás también se hace una copia**, y no borra la buena: se guardan todas las de los últimos 7 días. Si no se puede hacer, porque Postgres está roto, el `apply` lo avisa y sigue (`AVISO: no se ha podido hacer la copia previa`), después de esperar unos 5 minutos. Solo si vuelves a la imagen de antes: si pones otra versión nueva y la copia falla, se para. Con Postgres roto, vuelve primero a la anterior y actualiza después.
+**Al volver atrás también se hace una copia**, con su propio motivo, `pre-rollback`: no borra la buena, que es `pre-upgrade`. Si no se puede hacer, porque Postgres está roto, el `apply` lo avisa y sigue (`AVISO: no se ha podido hacer la copia previa`), después de esperar unos 5 minutos. Solo si vuelves a la imagen de antes: si pones otra versión nueva y la copia falla, se para. Con Postgres roto, vuelve primero a la anterior y actualiza después.
 
-**Restaura la buena, no la más nueva.** Ejemplo:
+**Cuánto dura la buena:** hasta que hagas otra actualización más de 7 días después. Restáurala antes.
 
-| Hora | Qué pasa | Copia `pre-upgrade` |
-| --- | --- | --- |
-| 18:00 | Actualizas Firefly | **La buena:** la base antes de migrar |
-| 18:40 | Vuelves a la versión anterior | La base ya migrada. Es la que se usa si no dices cuál |
+**Restaura la buena, no la más nueva.** Es **la primera `pre-upgrade` de esa actualización**. Ejemplo, con dos Firefly en el mismo Postgres; cada copia guarda las bases de los dos:
 
-Míralas, con tu instancia y tu base en `--path`. La columna `ID` es la que hace falta, y la buena, la de la hora a la que actualizaste:
+| Hora | Qué pasa | Copia | Base de `laptop` |
+| --- | --- | --- | --- |
+| 18:00 | El `apply` va a cambiar `laptop` | `pre-upgrade` | **La buena:** sin migrar |
+| 18:06 | El mismo `apply` va a cambiar `laptoptest` | `pre-upgrade` | Ya migrada |
+| 18:40 | Vuelves a la versión anterior | `pre-rollback` | Ya migrada. Es la que usa el script si no le dices cuál |
+
+Míralas, con tu instancia y tu base en `--path`. Sale una línea por copia, con su `ID` y la hora de tu máquina:
 
 ```bash
 img=$(sudo sed -n 's/^Image=//p' ~svc_runner/.config/containers/systemd/prod-backup.container)
 svc podman run --rm --network=none --security-opt label=disable -v prod-backup-repo:/repo:ro \
+  -v /etc/localtime:/etc/localtime:ro \
   --secret prod-backup-restic-password,type=env,target=RESTIC_PASSWORD -e RESTIC_REPOSITORY=/repo \
   "$img" --no-lock snapshots --tag reason=pre-upgrade --path /backup/pg-laptop/pgdump/ff_laptop
 ```

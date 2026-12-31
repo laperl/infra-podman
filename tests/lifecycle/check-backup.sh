@@ -15,7 +15,8 @@
 #              dumped, or while the backup still waits for it (docs/START_MODE.md, section 4)
 #   newest <reason>  prints the ID of the newest snapshot of lifecycle_app with that reason
 #   has <id>   that snapshot is still in the repository
-#   week       the flag of backup-run.sh that keeps the last 7 days, on fake-dated snapshots
+#   week       the flag of backup-run.sh that keeps the last 7 days, on fake-dated snapshots, and
+#              that the list of docs/IMAGE_UPDATES.md is shown in the time zone of the machine
 #   destroyed  timer and container unit gone, repository kept (SPEC 4.2)
 set -Eeuo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -158,19 +159,25 @@ case $1 in
     restic_cli snapshots --json | jq -e --arg id "$2" 'any(.[]; .id == $id)' >/dev/null || fail "the snapshot $2 is gone"
     ;;
   week)
-    # The installed script, not the one of the repository. An update in November, two copies the
-    # same day in December (the first one is the good one) and the next update, in February.
+    # The installed script, not the one of the repository. An update of two applications that
+    # share PostgreSQL makes two copies (the first one is the good one), going back 10 days later
+    # makes another with its own reason, and then comes the next update.
     within=$("$as" grep -o -- '--keep-within [0-9a-z]*' "$home/.local/share/infra-podman/backup/backup-run.sh")
     [[ $within == "--keep-within 7d" ]] || fail "backup-run.sh says: $within"
-    kept=$("$as" podman run --rm --network=none --entrypoint /bin/sh -e RESTIC_PASSWORD=retention-test \
-      -e RESTIC_REPOSITORY=/tmp/r "$image" -c "
+    out=$("$as" podman run --rm --network=none --entrypoint /bin/sh -e RESTIC_PASSWORD=retention-test \
+      -v /usr/share/zoneinfo/Asia/Tokyo:/etc/localtime:ro -e RESTIC_REPOSITORY=/tmp/r "$image" -c "
         set -e; restic init -q; echo x > /tmp/f
-        copy() { restic backup -q --host h --time \"\$1\" /tmp/f
-          restic forget -q --host h $within --keep-daily 7 --keep-monthly 12 --keep-yearly 5
-          restic snapshots --json; echo; }
-        copy '2025-11-20 10:00:00' >/dev/null; copy '2025-12-30 18:00:00' >/dev/null
-        copy '2025-12-30 18:40:00'; copy '2026-02-15 10:00:00'" | jq -r 'map(.time[5:16]) | sort | join(" ")')
-    [[ $kept == $'11-20T10:00 12-30T18:00 12-30T18:40\n02-15T10:00 11-20T10:00 12-30T18:40' ]] || fail "kept: $kept"
+        copy() { restic backup -q --host h --tag reason=\$2 --time \"\$1\" /tmp/f
+          restic forget -q --host h --group-by host,paths,tags $within --keep-daily 7 --keep-monthly 12 --keep-yearly 5; }
+        copy '2025-10-01 10:00:00' pre-upgrade; copy '2025-12-04 17:00:00' pre-upgrade
+        copy '2025-12-04 17:06:00' pre-upgrade; copy '2025-12-14 12:00:00' pre-rollback
+        restic snapshots; echo ===
+        copy '2025-12-14 13:00:00' pre-upgrade; restic snapshots")
+    kept=$(grep -oE '^=+$|20[0-9-]{8} [0-9:]{5}' <<<"$out" | grep -v -- '----' | tr '\n' ' ')
+    # The hours, as they were written: the list is shown in the time zone of the machine.
+    [[ $kept == "2025-10-01 10:00 2025-12-04 17:00 2025-12-04 17:06 2025-12-14 12:00 === 2025-10-01 10:00 2025-12-04 17:06 2025-12-14 12:00 2025-12-14 13:00 " ]] \
+      || fail "kept: $kept"
+    ! grep -q 'shown in UTC' <<<"$out" || fail "the list is not in the time zone of the machine"
     ;;
   broken-pg)
     # A drop-in of systemd: the unit of the repository is not touched.

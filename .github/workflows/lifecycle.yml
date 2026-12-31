@@ -1358,7 +1358,10 @@ jobs:
             if [[ $how == stopped ]]; then $AS systemctl --user stop dev-pg-main.service; fi
             tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml 2>&1 | tee back.log | tee -a all.log
             if grep -q 'AVISO: no se ha podido' back.log; then echo "::error::no copy when going back ($how)"; exit 1; fi
-            [[ $($CHECK newest pre-upgrade) != "$good" ]] || { echo "::error::no copy when going back ($how)"; exit 1; }
+            [[ $($CHECK newest pre-upgrade) == "$good" ]] || { echo "::error::the copy of going back looks like the good one ($how)"; exit 1; }
+            back=$($CHECK newest pre-rollback)
+            [[ $back != "${last:-}" ]] || { echo "::error::no copy when going back ($how)"; exit 1; }
+            last=$back
             $CHECK has "$good"
           done
           $CHECK week
