@@ -336,3 +336,17 @@
           {{ quadlet_deploy_wait_healthy | join(', ') }} did not pass its healthcheck in
           {{ (quadlet_deploy_health_retries | int) * (quadlet_deploy_health_delay | int) }} s and has been STOPPED,
           without rolling back the image (D11). Its logs: sudo journalctl _SYSTEMD_USER_UNIT=<name>.service -n 50
+
+# Creating a network again also stops what cannot work without the containers on it, and
+# recreate_network.yml only starts the ones it sees there (R74). Here, and not before: what they
+# need is healthy now, and if it were not, the task above would have stopped the apply.
+- name: Start again the services that stopped with a network
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    scope: user
+  loop: "{{ quadlet_deploy_network_running }}"
+  environment: "{{ quadlet_deploy_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  when: not ansible_check_mode

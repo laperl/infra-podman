@@ -76,6 +76,18 @@ def script_waits(script: str) -> bool:
     return bool(re.search(r'^[ \t]*until podman healthcheck run "\$container" ', script, flags=re.M))
 
 
+def works_without_saying_it(role: str, unit: str) -> list[str]:
+    """The places where a unit enters another container (podman exec) that it does not declare that
+    it needs: its own lines, and the scripts of its role that they run."""
+    declared = [f"{{{{ {variable} }}}}" for _, variable in needs(role, unit).values()]
+    lines = re.findall(r"^Exec\w+=.*$", unit, flags=re.M)
+    found = [line for line in lines if "podman exec" in line and not any(name in line for name in declared)]
+    for name in re.findall(r"\{\{ " + role + r"_scripts_dir \}\}/([a-z-]+\.sh)", "\n".join(lines)):
+        if not declared and "podman exec" in (REPO / "roles" / role / "files" / name).read_text():
+            found.append(name)
+    return found
+
+
 def tasks_of_the_platform() -> list[tuple[str, Path]]:
     """Every task (Type=oneshot) of every role, with its role."""
     found = []
@@ -211,6 +223,16 @@ class AppContract(unittest.TestCase):
         self.assertFalse(waits_in_its_script("backup", re.sub(r"^ExecStartPre=.*$", "", unit, flags=re.M)))
         cron = (REPO / "roles/firefly/templates/firefly-cron.service.j2").read_text()
         self.assertFalse(waits_in_its_script("firefly", cron))
+
+    def test_a_task_says_in_which_container_it_works(self) -> None:
+        # From what a task declares, an apply knows that it would cut it (roles/quadlet_deploy).
+        for role, path in tasks_of_the_platform():
+            with self.subTest(task=path.name):
+                self.assertEqual(works_without_saying_it(role, path.read_text()), [], "write its Wants= and After= (R74)")
+        # And one that did not say it would be noticed, in its unit and in its script.
+        for role, name in (("firefly", "firefly-cron.service.j2"), ("backup", "backup.container.j2")):
+            unit = re.sub(r"^Wants=.*$", "", (REPO / "roles" / role / "templates" / name).read_text(), flags=re.M)
+            self.assertNotEqual(works_without_saying_it(role, unit), [])
 
     def test_the_graph_of_the_page_is_the_real_one(self) -> None:
         # Every application, also the ones that need nobody, and every task that needs something:

@@ -21,12 +21,27 @@
   become_user: "{{ service_user }}"
   register: quadlet_deploy_network_units
 
-# Creating the network again stops what uses it. A service comes back as it was; a task
-# (Type=oneshot) would be cut in the middle and would start from the beginning (R72).
-- name: See what kind of unit each one is
+# Creating the network again stops what uses it, and with it whoever declares that it needs it:
+# Requires= stops too, and a task works inside it (R74, docs/START_MODE.md). systemd knows who
+# they are, also one behind another, so no application is named here. The first line is the
+# container itself. A unit that systemd has not loaded is not there, and it is not running either.
+- name: Ask systemd who depends on each one
   ansible.builtin.command:
-    argv: [systemctl, --user, show, "{{ item }}.service", --property=Type, --value]
+    argv: [systemctl, --user, list-dependencies, --reverse, --all, --plain, "{{ item }}.service"]
   loop: "{{ quadlet_deploy_network_users.stdout_lines }}"
+  environment: "{{ quadlet_deploy_env }}"
+  become: true
+  become_user: "{{ service_user }}"
+  register: quadlet_deploy_network_dependents
+  changed_when: false
+  check_mode: false
+
+- name: See what kind of unit each of them is, and how it is
+  ansible.builtin.command:
+    argv: [systemctl, --user, show, "{{ item }}", --property=Type, --property=ActiveState]
+  loop: >-
+    {{ quadlet_deploy_network_dependents.results | map(attribute='stdout_lines') | flatten | map('trim')
+       | select('match', '.*\.service$') | unique | list }}
   environment: "{{ quadlet_deploy_env }}"
   become: true
   become_user: "{{ service_user }}"
@@ -34,17 +49,31 @@
   changed_when: false
   check_mode: false
 
+# A service comes back as it was; a task (Type=oneshot) would be cut in the middle, and may leave
+# its work half done (R72).
 - name: Refuse to cut a task that is working
   ansible.builtin.assert:
     that: quadlet_deploy_network_tasks | length == 0
     fail_msg: >-
       The network {{ quadlet_deploy_network }} is about to change and has to be created again, but the task
-      {{ quadlet_deploy_network_tasks | join(', ') }} is working and uses it. Wait until it ends and apply
-      again. Nothing has been changed (docs/START_MODE.md).
+      {{ quadlet_deploy_network_tasks | join(', ') }} is working and uses it, or something that would stop
+      with it. Wait until it ends and apply again. Nothing has been changed (docs/START_MODE.md).
     quiet: true
   vars:
     quadlet_deploy_network_tasks: >-
-      {{ quadlet_deploy_network_kinds.results | selectattr('stdout', 'equalto', 'oneshot') | map(attribute='item') | list }}
+      {{ quadlet_deploy_network_kinds.results | selectattr('stdout_lines', 'contains', 'Type=oneshot')
+         | rejectattr('stdout_lines', 'contains', 'ActiveState=inactive')
+         | rejectattr('stdout_lines', 'contains', 'ActiveState=failed')
+         | map(attribute='item') | map('regex_replace', '\.service$', '') | list }}
+
+# Read by install.yml at the end, to start again the ones that stopped.
+- name: Remember which services are running
+  ansible.builtin.set_fact:
+    quadlet_deploy_network_running: >-
+      {{ quadlet_deploy_network_running | union(quadlet_deploy_network_kinds.results
+         | rejectattr('stdout_lines', 'contains', 'Type=oneshot')
+         | selectattr('stdout', 'search', 'ActiveState=(active|activating|reloading)')
+         | map(attribute='item') | list) }}
 
 - name: Refuse to touch a container that is not a unit of the platform
   ansible.builtin.assert:

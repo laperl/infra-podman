@@ -17,7 +17,8 @@
   ansible.builtin.debug:
     msg: >-
       Would create the network {{ quadlet_deploy_network }} again, because its unit changed
-      {{ ('and would stop and start: ' ~ quadlet_deploy_network_users.stdout_lines | join(', '))
+      {{ ('and would stop and start: ' ~ quadlet_deploy_network_users.stdout_lines | join(', ')
+          ~ ', and what cannot work without them')
          if quadlet_deploy_network_users.stdout_lines | length > 0 else '(no container uses it now)' }}.
   when: ansible_check_mode
 

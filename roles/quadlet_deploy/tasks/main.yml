@@ -49,6 +49,7 @@
     quadlet_deploy_unhealthy_dir: "{{ service_user_home }}/.local/state/infra-podman/unhealthy"
     quadlet_deploy_changed_services: []
     quadlet_deploy_running: []
+    quadlet_deploy_network_running: []
 
 # Separate files, so meta: flush_handlers does not inherit a condition.
 - name: Install the units

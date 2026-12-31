@@ -183,6 +183,8 @@ flowchart LR
 - **Esta tabla manda sobre la de arriba,** que dice qué hace cada una por sí sola.
 - **Una tarea, siempre con `Wants=`:** con `Requires=`, si lo que necesita no arranca, ni se ejecutaría y quedaría «Parada, sin error», sin rastro. Así espera a que esté sano, falla y `check` lo enseña. La de Firefly espera 10 minutos; 15 si Firefly está esperando a su Postgres. La copia espera 5 a cada Postgres, y si no llega dice cuál es.
 - **Una tarea que lo está usando** se corta si lo paras, si se cae o si un `apply` lo reinicia. Queda con error, y nadie la relanza: su hora, o tú. Una que ya no lo usa sigue y termina bien: la copia, cuando ya ha volcado las bases.
+- **Si un `apply` rehace una red,** se reinicia lo que está en ella y lo que no puede funcionar sin ello, aunque esté en otra. Ejemplo: al rehacer la red de Firefly `casa` con su Postgres se reinician los dos, y también el Firefly `canary` si usa ese Postgres; pgAdmin sigue en marcha, y solo se reinicia si la red es la suya. Arrancan cuando lo que necesitan está sano.
+- **Si una tarea está trabajando con algo que se va a parar, no rehace la red:** se niega, dice cuál es y no cambia nada. Espera a que termine y repite. No ve una importación a medias, que no es una tarea, ni una tarea que empiece justo después de mirarlo.
 - **Postgres también:** la copia diaria enciende el que esté parado, lo pararas tú o un `apply` por no estar sano. Si no quieres que vuelva mientras lo miras, para antes `prod-backup.timer`, y arráncalo al terminar.
 - **Firefly puede volver sin que lo pidas:** si lo paraste y después falla el importador, systemd reinicia el importador, y con él su Firefly.
 
@@ -266,13 +268,13 @@ flowchart LR
 | --- | --- |
 | [`plugins/filter/start_mode.py`](../plugins/filter/start_mode.py) | **La regla**, en un solo sitio |
 | [`roles/start_mode`](../roles/start_mode/tasks/main.yml) | La pregunta antes de que el rol escriba nada, y pregunta a la máquina por el horario |
-| [`roles/quadlet_deploy`](../roles/quadlet_deploy/tasks/install.yml) | Arranca, reinicia o no toca cada contenedor. Con Quadlet no vale `systemctl enable`: solo arranca al encender la unidad que lleva `[Install]` |
+| [`roles/quadlet_deploy`](../roles/quadlet_deploy/tasks/install.yml) | Arranca, reinicia o no toca cada contenedor. Antes de rehacer una red, pregunta a systemd quién depende de los que están en ella ([`network_users.yml`](../roles/quadlet_deploy/tasks/network_users.yml)). Con Quadlet no vale `systemctl enable`: solo arranca al encender la unidad que lleva `[Install]` |
 | [`roles/user_units`](../roles/user_units/tasks/install.yml) | El temporizador, o ninguno si no hay horario. Si cambia, borra lo que systemd recuerda de su última ejecución: si no, podría lanzar la tarea en ese momento |
 | [`machine-report.py`](../playbooks/files/machine-report.py) | Lo que dice `check`: lee el modo **de la máquina**, no el del inventario |
 | [`cases.yml`](../tests/lifecycle/start-mode/cases.yml) | Los casos |
 | [`test_start_mode.py`](../tests/unit/test_start_mode.py) | Que no falte ningún caso, que todo rol use la regla y que esta página diga lo mismo |
 | [`run.py`](../tests/lifecycle/start-mode/run.py) | Cada caso, de verdad: job `start-mode` de `lifecycle` |
-| [`test_app_contract.py`](../tests/unit/test_app_contract.py) | Que cada unidad arranque lo que dice su contrato, y que el grafo sea ese |
+| [`test_app_contract.py`](../tests/unit/test_app_contract.py) | Que cada unidad arranque lo que dice su contrato, que una tarea diga en qué contenedor trabaja, y que el grafo sea ese |
 
 **Fuera de la regla,** porque no son contenedores de `svc_runner`: el aviso de escritorio (tu sesión) y la lectura de la GPU (el systemd del sistema).
 
