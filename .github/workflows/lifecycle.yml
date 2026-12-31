@@ -1271,6 +1271,8 @@ jobs:
           $CHECK reason-free
           $CHECK kept pre-purge
           $CHECK ok
+          # The 5 minutes are tested above: from here on, 15 s for a PostgreSQL that will not start.
+          $AS systemctl --user set-environment INFRA_BACKUP_WAIT_SECONDS=15
 
       - name: Retention keeps 7 daily, 12 monthly and 5 yearly (R28)
         run: $CHECK retention
@@ -1296,13 +1298,11 @@ jobs:
             || { echo "::error::the data did not survive"; exit 1; }
 
       # The image of the installed unit counts, not the one of a running container. Nothing hides
-      # the good copy: there are others of the same day, before and after it. 15 s are enough here
-      # for a PostgreSQL that will not start; the 5 minutes are tested above.
+      # the good copy: there are others of the same day, before and after it.
       - name: The same with PostgreSQL stopped; a broken one lets go back, and nothing else
         run: |
           restic=$(sed -n 's/^restic_image: *"\([^"]*\)".*/\1/p' playbooks/group_vars/all/images.yml)
           postgres=$(sed -n 's/^postgres_image: *"\([^"]*\)".*/\1/p' playbooks/group_vars/all/images.yml)
-          $AS systemctl --user set-environment INFRA_BACKUP_WAIT_SECONDS=15
           before=$($CHECK newest pre-upgrade)
           $AS systemctl --user stop dev-pg-main.service
           if tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml -e "postgres_image=$restic" \
