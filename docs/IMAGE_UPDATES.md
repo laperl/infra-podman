@@ -96,6 +96,13 @@ Lo que hace cada aplicación sola al cambiar de imagen:
 
 **Cuánto dura la buena:** hasta que hagas otra actualización más de 7 días después. Restáurala antes.
 
+**Casos raros:**
+
+- **Vuelve de una versión en una.** Si saltas dos de golpe, la copia sale como `pre-upgrade`. Si la buena tiene más de 7 días y ese día hubo dos, la borra de la copia local. Si tienes que restaurar, hazlo antes de 7 días.
+- **Después de un salto así, repetir la actualización se toma por una vuelta atrás:** la copia sale como `pre-rollback` y, si falla, el `apply` avisa y sigue sin ella. Haz antes una copia a mano y comprueba que ha salido bien.
+- **Si una actualización falló antes de cambiar la imagen y la repetiste otro día,** la buena no es la primera: es la última `pre-upgrade` anterior al cambio que sí se aplicó.
+- **Si la buena ya no está en local,** búscala en el servidor principal: lo que llegó allí no se borra. Su ID allí es otro. Se restaura con `restore-db.sh --server <alias> --snapshot <ID>`.
+
 **Restaura la buena, no la más nueva.** Es **la primera `pre-upgrade` de esa actualización**. Ejemplo, con dos Firefly en el mismo Postgres; cada copia guarda las bases de los dos:
 
 | Hora | Qué pasa | Copia | Base de `laptop` |

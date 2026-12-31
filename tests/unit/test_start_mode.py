@@ -55,6 +55,8 @@ DEPENDENCIES = {
     "stop_needed": {"needed", "requires", "wants", "task"},
     "start_needed_again": {"needed", "requires", "wants", "task"},
     "apply_needed": {"needed", "requires", "wants", "task"},
+    "apply_needed_network": {"needed", "requires", "wants"},    # task: the apply refuses, the next one
+    "apply_needed_network_task": {"needed", "task"},            # a service does not stop the apply
     "apply_dependent": {"needed", "requires", "wants"},     # task: an apply never touches one
     "needed_fails_once": {"needed", "requires", "wants", "task"},
     "dependent_fails_once": {"needed", "wants"},            # requires: as above. task: nothing starts it again

@@ -155,6 +155,12 @@ dependencies:
     text: Un `apply` reinicia lo necesitado
     results: [restarted, restarted, running, failed]
     notes: {task: c}
+  - event: apply_needed_network
+    text: Un `apply` rehace una red de lo necesitado en la que no está quien depende
+    results: [restarted, restarted, running, none]
+  - event: apply_needed_network_task
+    text: "Lo mismo, con una tarea que lo usa trabajando: el `apply` se niega"
+    results: [running, none, none, running]
   - event: apply_dependent
     text: "Un `apply` reinicia a quien depende; lo necesitado, parado"
     results: [started, started, restarted, none]

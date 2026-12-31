@@ -18,5 +18,13 @@ class PullBeforeInstall(unittest.TestCase):
         self.assertLess(names.index("Pull the missing images"), names.index("Install the units"))
 
 
+class StartAgainOnceHealthy(unittest.TestCase):
+    def test_what_stopped_with_a_network_waits_for_the_healthcheck(self):
+        # Before it, an application would start against something that may not be healthy (D11).
+        names = [task["name"] for task in yaml.safe_load(INSTALL.read_text(encoding="utf-8"))]
+        self.assertLess(names.index("Wait for the healthcheck"),
+                        names.index("Start again the services that stopped with a network"))
+
+
 if __name__ == "__main__":
     unittest.main()
