@@ -181,7 +181,7 @@ flowchart TD
 - **`secrets`** no usa ansible-navigator: lanza la imagen con `podman run -i` y le pasa la contraseña maestra y la de sudo por la entrada estándar. Nunca van en argumentos, variables guardadas ni ficheros (R11, R29).
 - **`plan` y `apply`** usan ansible-navigator, que pide la contraseña de sudo en tu terminal (R24). Como cada máquina tiene la suya, en prod va siempre `--limit`.
 - **Si un healthcheck no pasa**, Ansible para ese servicio y te avisa. Nunca vuelve atrás de imagen solo (D11).
-- **Antes de cambiar la imagen de Postgres**, el rol `postgres` lanza un backup (`reason=pre-upgrade`) y espera. Si falla, no cambia nada.
+- **Antes de cambiar la imagen de Postgres**, el rol `postgres` lanza un backup (`reason=pre-upgrade`) y espera, también si Postgres está parado. Si falla, no cambia nada.
 
 | Playbook | Portátil | Servidor principal | VM DEV |
 | --- | --- | --- | --- |
@@ -224,7 +224,7 @@ flowchart LR
 
 - **Separación de permisos.** Los volcados los hace el servicio en el portátil, con el rol `backup` de Postgres, que solo lee. El contenedor de restic no tiene red y no llega a Postgres. La copia al servidor principal solo ve el repositorio cifrado, en solo lectura.
 - **El volcado sin cifrar vive solo mientras dura la copia**: al terminar, bien o mal, se borra la carpeta temporal.
-- **Cada cosa es una copia** (snapshot) con su ruta, `/backup/pg-main/pgdump/<base>`, `/backup/pg-main/pgdump/_roles` o `/backup/infra-podman/files/data-repo`, y sus etiquetas: `site`, `env`, `app`, `type` y `reason` (`daily` o `pre-upgrade`).
+- **Cada cosa es una copia** (snapshot) con su ruta, `/backup/pg-main/pgdump/<base>`, `/backup/pg-main/pgdump/_roles` o `/backup/infra-podman/files/data-repo`, y sus etiquetas: `site`, `env`, `app`, `type` y `reason` (los motivos, en [`BACKUPS.md`](BACKUPS.md), apartado 5).
 - **Si el servidor principal no responde**, la copia termina sin error y lo reintenta a la hora siguiente. El aviso solo salta si pasan 7 días sin una copia buena, si una copia falla o si el servidor pasa del 80 % de su tope.
 - **Para leer las copias basta la clave de restic** (`backup-restic-password`). El servidor principal nunca la tiene: no puede leerlas ni borrarlas. En el servidor principal no se borra nada (R26).
 - **Pérdida aceptada:** lo hecho desde la última copia diaria y, si se pierde el portátil, desde la última copia que llegó al servidor principal.

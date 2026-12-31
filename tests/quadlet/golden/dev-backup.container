@@ -9,6 +9,8 @@
 #      staging directory, so no plain dump stays on disk (backup-status.sh).
 [Unit]
 Description=Backup (dev)
+Wants=dev-pg-main.service
+After=dev-pg-main.service
 
 [Container]
 ContainerName=dev-backup

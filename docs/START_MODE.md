@@ -145,12 +145,13 @@ flowchart LR
     ff_cron[Tareas de Firefly<br>ff-cron] -.->|Wants| ff
     ff -->|Requires| pg[Postgres<br>pg]
     pgadmin[pgAdmin 4<br>pgadmin] -.->|Wants| pg
+    backup[Copia diaria<br>backup] -.->|Wants| pg
     litellm[LiteLLM<br>litellm]
 ```
 
 - **Flecha continua (`Requires=`):** no puede funcionar sin ello, porque tiene ahí su base. Si lo paras, se para también.
 - **Flecha de puntos (`Wants=`):** lo usa. Si lo paras, un servicio sigue en marcha y da error hasta que vuelva.
-- **Sin flecha:** no necesita a nadie, y nadie la necesita. LiteLLM habla con sus modelos, que no son de la plataforma. La copia sí necesita Postgres, pero aún no lo arranca: es otro PR ([`ROADMAP.md`](ROADMAP.md)).
+- **Sin flecha:** no necesita a nadie, y nadie la necesita. LiteLLM habla con sus modelos, que no son de la plataforma.
 - **De dónde sale:** del contrato de cada rol y de `connects_to` ([`services/README.md`](services/README.md), apartado 9). En el inventario no se escribe nada. El grafo se escribe a mano y un test falla si no es el de las unidades.
 - **Solo dentro de una máquina:** systemd no arranca nada en otra.
 
@@ -178,8 +179,9 @@ flowchart LR
 <!-- end -->
 
 - **Esta tabla manda sobre la de arriba,** que dice qué hace cada una por sí sola.
-- **Una tarea, siempre con `Wants=`:** con `Requires=`, si lo que necesita no arranca, ni se ejecutaría y quedaría «Parada, sin error», sin rastro. Así espera a que esté sano, falla y `check` lo enseña. La de Firefly espera 10 minutos; 15 si Firefly está esperando a su Postgres.
-- **Una tarea que lo está usando** se corta si lo paras, si se cae o si un `apply` lo reinicia. Queda con error, y nadie la relanza: su hora, o tú. Una que ya no lo usa sigue y termina bien.
+- **Una tarea, siempre con `Wants=`:** con `Requires=`, si lo que necesita no arranca, ni se ejecutaría y quedaría «Parada, sin error», sin rastro. Así espera a que esté sano, falla y `check` lo enseña. La de Firefly espera 10 minutos; 15 si Firefly está esperando a su Postgres. La copia espera 5 a cada Postgres, y si no llega dice cuál es.
+- **Una tarea que lo está usando** se corta si lo paras, si se cae o si un `apply` lo reinicia. Queda con error, y nadie la relanza: su hora, o tú. Una que ya no lo usa sigue y termina bien: la copia, cuando ya ha volcado las bases.
+- **Postgres también:** la copia diaria enciende el que esté parado, lo pararas tú o un `apply` por no estar sano. Si no quieres que vuelva mientras lo miras, para antes `prod-backup.timer`, y arráncalo al terminar.
 - **Firefly puede volver sin que lo pidas:** si lo paraste y después falla el importador, systemd reinicia el importador, y con él su Firefly.
 
 Parar algo que otros usan no se bloquea ni se pregunta. Para ver antes a quién afecta:

@@ -155,7 +155,7 @@
   when: postgres_state == 'present'
 
 # Before PostgreSQL restarts on a new image, a backup, so the operator can go back by hand
-# (D11, ROADMAP). Only when the instance is running: a stopped one cannot be dumped.
+# (D11, ROADMAP). A stopped instance is started by that backup (R74).
 - name: Back up before an image change
   ansible.builtin.include_role:
     name: backup

@@ -7,6 +7,16 @@
 #   retention  R28 on fake-dated snapshots, with the values of the installed unit
 #   latest     prints the time of the newest pgdump snapshot of pg-main
 #   kept <r> [db]  there is a pgdump snapshot of db (lifecycle_app) tagged reason=<r>
+#   broken-pg on|off   dev-pg-main cannot start, or can again
+#   slow-dump  starts a backup that stays dumping lifecycle_app (its table is locked)
+#   release    lets that dump go on, and waits until the backup ends
+#   reason-free  no reason is left waiting for the next backup
+#   cut-dumping, cut-saved, cut-waiting  PostgreSQL stops while the backup dumps it, once it is
+#              dumped, or while the backup still waits for it (docs/START_MODE.md, section 4)
+#   newest <reason>  prints the ID of the newest snapshot of lifecycle_app with that reason
+#   has <id>   that snapshot is still in the repository
+#   week       the flag of backup-run.sh that keeps the last 7 days, on fake-dated snapshots, and
+#              that the list of docs/IMAGE_UPDATES.md is shown in the time zone of the machine
 #   destroyed  timer and container unit gone, repository kept (SPEC 4.2)
 set -Eeuo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -31,6 +41,23 @@ restic_cli() { # restic_cli <args...>: restic on the real repository, with the r
     -e RESTIC_REPOSITORY=/repo -e RESTIC_PASSWORD_FILE=/etc/secrets/restic-password \
     ${OUT:+-v "$OUT:/out"} "$image" --no-cache "$@"
 }
+
+state() { "$as" systemctl --user show --property=ActiveState --value "$1.service"; }
+until_ok() { # until_ok <what> <command...>: up to 2 minutes
+  local what=$1
+  shift
+  for _ in $(seq 1 240); do
+    if "$@" >/dev/null 2>&1; then return 0; fi
+    sleep 0.5
+  done
+  fail "after 2 minutes, still not: $what"
+}
+ended() { [[ $(state "$unit") == inactive || $(state "$unit") == failed ]]; }
+psql_admin() { "$as" podman exec dev-pg-main psql -X -U ci_admin -d lifecycle_app -tAq -c "$1"; }
+lock_taken() { [[ $(psql_admin "SELECT count(*) FROM pg_locks WHERE relation = 'app.t'::regclass AND mode = 'AccessExclusiveLock' AND granted") == 1 ]]; }
+dump_waits() { [[ $(psql_admin "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'pg_dump' AND wait_event_type = 'Lock'") == 1 ]]; }
+restic_runs() { [[ $("$as" podman container inspect --format '{{.State.Running}}' "$unit") == true ]]; }
+pg_healthy() { "$as" podman healthcheck run dev-pg-main; }
 
 case $1 in
   installed)
@@ -124,6 +151,93 @@ case $1 in
       | jq -e --arg p "/backup/pg-main/pgdump/$db" 'any(.[]; .paths == [$p])' >/dev/null \
       || fail "no pgdump snapshot of $db tagged reason=$2"
     ;;
+  newest)
+    restic_cli snapshots --json --tag "app=pg-main,type=pgdump,reason=$2" --path /backup/pg-main/pgdump/lifecycle_app \
+      | jq -er 'max_by(.time) | .id'
+    ;;
+  has)
+    restic_cli snapshots --json | jq -e --arg id "$2" 'any(.[]; .id == $id)' >/dev/null || fail "the snapshot $2 is gone"
+    ;;
+  week)
+    # The installed script, not the one of the repository. An update of two applications that
+    # share PostgreSQL makes two copies (the first one is the good one), going back 10 days later
+    # makes another with its own reason, and then comes the next update.
+    within=$("$as" grep -o -- '--keep-within [0-9a-z]*' "$home/.local/share/infra-podman/backup/backup-run.sh")
+    [[ $within == "--keep-within 7d" ]] || fail "backup-run.sh says: $within"
+    out=$("$as" podman run --rm --network=none --entrypoint /bin/sh -e RESTIC_PASSWORD=retention-test \
+      -v /usr/share/zoneinfo/Asia/Tokyo:/etc/localtime:ro -e RESTIC_REPOSITORY=/tmp/r "$image" -c "
+        set -e; restic init -q; echo x > /tmp/f
+        copy() { restic backup -q --host h --tag reason=\$2 --time \"\$1\" /tmp/f
+          restic forget -q --host h --group-by host,paths,tags $within --keep-daily 7 --keep-monthly 12 --keep-yearly 5; }
+        copy '2025-10-01 10:00:00' pre-upgrade; copy '2025-12-04 17:00:00' pre-upgrade
+        copy '2025-12-04 17:06:00' pre-upgrade; copy '2025-12-14 12:00:00' pre-rollback
+        restic snapshots; echo ===
+        copy '2025-12-14 13:00:00' pre-upgrade; restic snapshots")
+    kept=$(grep -oE '^=+$|20[0-9-]{8} [0-9:]{5}' <<<"$out" | grep -v -- '----' | tr '\n' ' ')
+    # The hours, as they were written: the list is shown in the time zone of the machine.
+    [[ $kept == "2025-10-01 10:00 2025-12-04 17:00 2025-12-04 17:06 2025-12-14 12:00 === 2025-10-01 10:00 2025-12-04 17:06 2025-12-14 12:00 2025-12-14 13:00 " ]] \
+      || fail "kept: $kept"
+    ! grep -q 'shown in UTC' <<<"$out" || fail "the list is not in the time zone of the machine"
+    ;;
+  broken-pg)
+    # A drop-in of systemd: the unit of the repository is not touched.
+    if [[ $2 == on ]]; then
+      # shellcheck disable=SC2016  # expanded as the service user
+      "$as" sh -c 'd=$HOME/.config/systemd/user/dev-pg-main.service.d; mkdir -p "$d"; printf "[Service]\nExecStartPre=/bin/false\n" >"$d/broken.conf"'
+    else
+      # shellcheck disable=SC2016
+      "$as" sh -c 'rm "$HOME/.config/systemd/user/dev-pg-main.service.d/broken.conf"'
+      "$as" systemctl --user reset-failed dev-pg-main.service
+    fi
+    "$as" systemctl --user daemon-reload
+    ;;
+  slow-dump)
+    "$as" podman exec -d dev-pg-main psql -X -U ci_admin -d lifecycle_app -q \
+      -c "BEGIN; LOCK TABLE app.t IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(900)"
+    until_ok "the table is locked" lock_taken
+    "$as" systemctl --user start --no-block "$unit.service"
+    until_ok "pg_dump waits for the table" dump_waits
+    ;;
+  release)
+    psql_admin "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(900)%' AND pid <> pg_backend_pid()" >/dev/null
+    until_ok "the backup ends" ended
+    ;;
+  reason-free)
+    ! "$as" test -e "$home/.local/state/infra-podman/backup/next-reason" || fail "a reason is waiting for the next backup, which may be another one"
+    ;;
+  cut-dumping)
+    "$0" slow-dump
+    "$as" systemctl --user stop dev-pg-main.service
+    until_ok "the backup ends" ended
+    [[ $(state "$unit") == failed ]] || fail "PostgreSQL stopped during the dump and the backup is $(state "$unit")"
+    "$0" failed "pg_dump de la base lifecycle_app de dev-pg-main ha fallado"
+    ;;
+  cut-saved)
+    "$as" systemctl --user start --no-block "$unit.service"
+    until_ok "restic runs" restic_runs
+    # Held still, so that it is certainly working when PostgreSQL stops.
+    "$as" podman pause "$unit" >/dev/null
+    "$as" systemctl --user stop dev-pg-main.service
+    [[ $(state "$unit") == activating ]] || fail "the backup was not working any more: $(state "$unit")"
+    "$as" podman unpause "$unit" >/dev/null
+    until_ok "the backup ends" ended
+    [[ $(state "$unit") == inactive && $(field result) == ok ]] || fail "everything was dumped and the backup is $(state "$unit"): $(field message)"
+    [[ $(state dev-pg-main) == inactive ]] || fail "dev-pg-main is $(state dev-pg-main)"
+    ;;
+  cut-waiting)
+    "$as" systemctl --user stop dev-pg-main.service
+    "$0" broken-pg on
+    "$as" systemctl --user start --no-block "$unit.service"
+    until_ok "dev-pg-main fails" "$as" systemctl --user is-failed dev-pg-main.service
+    "$as" systemctl --user stop dev-pg-main.service
+    sleep 10
+    [[ $(state "$unit") == activating ]] || fail "the backup does not wait: $(state "$unit"), $(field message)"
+    "$0" broken-pg off
+    "$as" systemctl --user start dev-pg-main.service
+    until_ok "the backup ends" ended
+    [[ $(state "$unit") == inactive && $(field result) == ok ]] || fail "PostgreSQL came back and the backup is $(state "$unit"): $(field message)"
+    until_ok "dev-pg-main is healthy" pg_healthy
+    ;;
   destroyed)
     ! "$as" systemctl --user is-enabled "$unit.timer" >/dev/null 2>&1 || fail "the timer is still enabled"
     ! "$as" test -e "$home/.config/systemd/user/$unit.timer" || fail "the timer file is still there"
@@ -131,6 +245,6 @@ case $1 in
     "$as" podman volume exists dev-backup-repo || fail "the repository volume was removed (SPEC 4.2)"
     [[ $(restic_cli snapshots --json | jq length) -gt 0 ]] || fail "the snapshots are gone"
     ;;
-  *) echo "usage: $0 installed|ok|failed <text>|retention|latest|kept <reason>|destroyed" >&2; exit 2 ;;
+  *) echo "usage: $0 installed|ok|failed <text>|retention|latest|kept <reason>|broken-pg on/off|slow-dump|release|reason-free|cut-dumping|cut-saved|cut-waiting|newest <reason>|has <id>|week|destroyed" >&2; exit 2 ;;
 esac
-[[ $1 == latest ]] || echo "ok: $1"
+[[ $1 == latest || $1 == newest ]] || echo "ok: $1"

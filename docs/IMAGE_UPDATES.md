@@ -81,8 +81,8 @@ Lo que hace cada aplicación sola al cambiar de imagen:
 
 | Aplicación | Antes del cambio | Si no queda sana |
 | --- | --- | --- |
-| Postgres | Una copia (`reason=pre-upgrade`); si falla, no cambia la imagen | Ansible la para y no vuelve atrás solo |
-| Firefly III | Una copia de su base (`reason=pre-upgrade`); si falla, no cambia la imagen | Ansible la para y no vuelve atrás solo |
+| Postgres | Una copia (`reason=pre-upgrade`), también si está parado; si falla, no cambia la imagen | Ansible la para y no vuelve atrás solo |
+| Firefly III | Una copia de su base (`reason=pre-upgrade`), también si está parado; si falla, no cambia la imagen | Ansible la para y no vuelve atrás solo |
 | pgAdmin 4 | Nada: perder su volumen cuesta poco ([`services/pgadmin.md`](services/pgadmin.md), apartado 6) | Ansible la para y no vuelve atrás solo |
 | Backup (restic) | Nada | La copia siguiente falla y te avisa el escritorio |
 
@@ -90,7 +90,35 @@ Lo que hace cada aplicación sola al cambiar de imagen:
 
 1. **Ansible para el servicio, pero no vuelve atrás solo.** Sus logs: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md), en el apartado de esa aplicación.
 2. **Vuelve a la versión anterior:** saca el tag anterior (`git checkout v<anterior>`) y `plan` y `apply` de esa aplicación ([`WORKFLOW.md`](WORKFLOW.md), paso 6).
-3. **Si la versión nueva ya migró la base,** la anterior puede no arrancar con ella. Restaura la copia `pre-upgrade` ([`OPERATIONS.md`](OPERATIONS.md), apartado 5.1) y después aplica la versión anterior.
+3. **Si la versión nueva ya migró la base,** la anterior puede no arrancar con ella. Restaura la copia `pre-upgrade` buena (abajo) y arranca la aplicación.
+
+**Al volver atrás también se hace una copia**, con su propio motivo, `pre-rollback`: no borra la buena, que es `pre-upgrade`. Si no se puede hacer, porque Postgres está roto, el `apply` lo avisa y sigue (`AVISO: no se ha podido hacer la copia previa`), después de esperar unos 5 minutos. Solo si vuelves a la imagen de antes: si pones otra versión nueva y la copia falla, se para. Con Postgres roto, vuelve primero a la anterior y actualiza después.
+
+**Cuánto dura la buena:** hasta que hagas otra actualización más de 7 días después. Restáurala antes.
+
+**Restaura la buena, no la más nueva.** Es **la primera `pre-upgrade` de esa actualización**. Ejemplo, con dos Firefly en el mismo Postgres; cada copia guarda las bases de los dos:
+
+| Hora | Qué pasa | Copia | Base de `laptop` |
+| --- | --- | --- | --- |
+| 18:00 | El `apply` va a cambiar `laptop` | `pre-upgrade` | **La buena:** sin migrar |
+| 18:06 | El mismo `apply` va a cambiar `laptoptest` | `pre-upgrade` | Ya migrada |
+| 18:40 | Vuelves a la versión anterior | `pre-rollback` | Ya migrada. Es la que usa el script si no le dices cuál |
+
+Míralas, con tu instancia y tu base en `--path`. Sale una línea por copia, con su `ID` y la hora de tu máquina:
+
+```bash
+img=$(sudo sed -n 's/^Image=//p' ~svc_runner/.config/containers/systemd/prod-backup.container)
+svc podman run --rm --network=none --security-opt label=disable -v prod-backup-repo:/repo:ro \
+  -v /etc/localtime:/etc/localtime:ro \
+  --secret prod-backup-restic-password,type=env,target=RESTIC_PASSWORD -e RESTIC_REPOSITORY=/repo \
+  "$img" --no-lock snapshots --tag reason=pre-upgrade --path /backup/pg-laptop/pgdump/ff_laptop
+```
+
+Y pásale ese ID al script. Sin `--swap` solo la comprueba; con `--swap`, la cambia por la que está en uso ([`OPERATIONS.md`](OPERATIONS.md), apartado 5, dice qué parar antes):
+
+```bash
+scripts/restore-db.sh --snapshot <ID> pg-laptop ff_laptop
+```
 
 ## 7. El canario
 

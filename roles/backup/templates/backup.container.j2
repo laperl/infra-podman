@@ -9,6 +9,12 @@
 #      staging directory, so no plain dump stays on disk (backup-status.sh).
 [Unit]
 Description=Backup ({{ infra_env }})
+{# R74, docs/START_MODE.md: it starts the PostgreSQL instances it dumps. Wants=, not Requires=: if one
+   cannot start, backup-prepare.sh waits for it, fails and says so. -#}
+{% for backup_pg_name in backup_pg_instances | map(attribute='name') | map('regex_replace', '^', infra_env ~ '-pg-') %}
+Wants={{ backup_pg_name }}.service
+After={{ backup_pg_name }}.service
+{% endfor %}
 
 [Container]
 ContainerName={{ backup_name }}

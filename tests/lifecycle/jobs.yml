@@ -154,6 +154,7 @@ rules:
     paths:
       - playbooks/backup.yml
       - tests/lifecycle/check-backup.sh
+      - tests/lifecycle/backup-now.yml
     jobs: [backup, backup-copy]
 
   # The agents send to the store: a change in the store is tested with them too.

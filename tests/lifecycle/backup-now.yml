@@ -1,0 +1,17 @@
+---
+# What the roles do before an image change, a drop or a purge: only the copy (run_now.yml), so
+# that it can be tried with another backup already running.
+- name: Run the backup now, as another role would
+  hosts: backup_clients
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Back up before a change
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: run_now.yml
+      vars:
+        backup_now_reason: pre-purge
+        backup_now_missing_msg: There is no backup service here.
+        backup_now_plan_msg: The apply will run the backup first.
+        backup_now_failed_msg: The change has NOT been made.

@@ -53,6 +53,7 @@ Solo hay **dos formas** de copiar algo:
 | **Un volumen** | Copia un volumen entero desde fuera, con `podman volume export` | Ficheros: adjuntos, subidas. Funciona con el contenedor parado |
 
 - **Postgres va siempre**, sin configurar nada: es la forma «orden», ya preparada, que lanza un `pg_dump` por cada base. Así cada base tiene su propia copia y se restaura sola.
+- **Si un Postgres está parado, la copia lo arranca** y lo deja en marcha (R74). Espera hasta 5 minutos a que esté sano; si no llega, la copia falla y dice cuál es.
 - **Lo demás lo activas tú, por instancia**, con `backup:` y los nombres que ofrece cada aplicación ([`services/README.md`](services/README.md), apartado 8). Puedes activar varios. Sin `backup:`, de esa aplicación solo se copia su base.
 - **En el portátil, además, tu repo de datos** (`backup_data_repo`).
 - **Cómo llega a los datos:** con Podman, desde fuera, como dueño de los contenedores. No usa la red, así que da igual que la aplicación esté en una red interna o sin red.
@@ -81,7 +82,7 @@ svc podman run --rm --network=none --security-opt label=disable -v prod-backup-r
 ```
 
 - Solo lee (`:ro`, `--no-lock`): no cambia nada.
-- Cada línea es una copia de una cosa. Su ruta dice qué es, `/backup/<aplicación>/<forma>/<nombre>`, y su etiqueta `reason=` por qué se hizo: `daily`, `pre-upgrade`, `pre-drop` o `pre-purge`.
+- Cada línea es una copia de una cosa. Su ruta dice qué es, `/backup/<aplicación>/<forma>/<nombre>`, y su etiqueta `reason=` por qué se hizo: `daily`, `pre-upgrade` (antes de actualizar), `pre-rollback` (al volver atrás), `pre-drop` o `pre-purge`.
 - Es la misma orden que [`OPERATIONS.md`](OPERATIONS.md), apartado 2, prueba en el CI con `--latest 1` (solo la última de cada cosa).
 
 **Cuánto ocupa el volumen:**
@@ -90,9 +91,12 @@ svc podman run --rm --network=none --security-opt label=disable -v prod-backup-r
 svc podman system df -v | grep prod-backup-repo
 ```
 
+**Antes de un cambio de imagen, un borrado o una purga**, el `apply` hace una copia de ese momento. Si ya hay otra en marcha, espera a que termine, como mucho 2 h, y después hace la suya. Si no puede, no cambia nada.
+
 ## 6. Retención: cuánto se guarda
 
-- **En la máquina:** 7 copias diarias, 12 mensuales y 5 anuales **de cada cosa y de cada motivo**, por separado. Una copia diaria nunca borra la que se hizo antes de un cambio de imagen o de un borrado. Se aplica sola al final de cada copia diaria.
+- **En la máquina:** 7 copias diarias, 12 mensuales y 5 anuales **de cada cosa y de cada motivo**, por separado. Una copia diaria nunca borra la que se hizo antes de un cambio de imagen o de un borrado. Se aplica sola al final de cada copia.
+- **Y todas las de los últimos 7 días**, aunque haya varias el mismo día. Se cuentan desde la más nueva de cada motivo: la copia de antes de una actualización sigue ahí hasta que hagas otra más de 7 días después.
 - **En el servidor de copias:** no se borra nada. Lo limita un tope de tamaño (`backup_server_max_size_gb`, 30 GB); el estado del envío dice cuánto llevas.
 
 Para ver la retención que tiene instalada una máquina:

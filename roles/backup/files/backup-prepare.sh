@@ -5,7 +5,9 @@
 # each application declares (roles/backup/tasks/app_items.yml):
 #   pg     <app> <container>    pg_dump of every database, one by one, as the read-only
 #                               role backup through the socket (docs/POSTGRES.md), and the
-#                               roles without passwords (they live in KeePassXC)
+#                               roles without passwords (they live in KeePassXC). The unit
+#                               starts that container if it is stopped (Wants=, R74); here it
+#                               waits, at most 5 minutes, until it is healthy
 #   file   <app> <name> <path>  a copy of that file
 #   volume <app> <name> <volume>
 #                               the whole volume as a tar, with `podman volume export`:
@@ -25,6 +27,7 @@ staging=$state/staging
 conf=$HOME/.config/infra-podman/backup/backup.conf
 conf_dir=$HOME/.config/infra-podman/backup/backup.d
 error_file=$state/prepare-error
+wait_seconds=${INFRA_BACKUP_WAIT_SECONDS:-300}   # only the tests change it
 
 mkdir -p "$state"
 rm -f "$error_file"
@@ -50,9 +53,14 @@ printf '%s\n' "$reason" >"$staging/.reason"
 echo "backup-prepare: reason $reason"
 
 dump_instance() { # dump_instance <app> <container>
-  local app=$1 container=$2 running dbs db dir
-  running=$(podman container inspect --format '{{.State.Running}}' "$container" 2>/dev/null) || running=false
-  [[ $running == true ]] || fail "$container no está en marcha: no se pueden volcar sus bases."
+  local app=$1 container=$2 dbs db dir deadline=$((SECONDS + wait_seconds))
+  # Retired, and still in backup.conf: it will never start, so there is nothing to wait for.
+  systemctl --user cat "$container.service" >/dev/null 2>&1 \
+    || fail "$container no está instalado y la copia lo sigue esperando. Si lo has retirado, quítalo del inventario y aplica el playbook backup."
+  until podman healthcheck run "$container" </dev/null >/dev/null 2>&1; do
+    ((SECONDS < deadline)) || fail "$container no está sano tras esperar $wait_seconds s: no se pueden volcar sus bases."
+    sleep 3
+  done
   dbs=$(podman exec "$container" psql -X -At -U backup -d postgres \
     -c "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY 1" </dev/null) \
     || fail "el rol backup no puede leer la lista de bases de $container."
@@ -98,9 +106,11 @@ exec_command() { # exec_command <app> <name> <container> <command...>
     || fail "la orden de la copia $name de $container ha fallado: $*"
 }
 
+# The list on its own descriptor: a command that reads its input would take the items left, and
+# the backup would end well without them.
 read_items() { # read_items <file>
   local kind app a b words
-  while read -r kind app a b; do
+  while read -r kind app a b <&3; do
     case $kind in
       '' | '#'*) continue ;;
       pg) dump_instance "$app" "$a" ;;
@@ -112,7 +122,7 @@ read_items() { # read_items <file>
         ;;
       *) fail "línea desconocida en $1: $kind" ;;
     esac
-  done <"$1"
+  done 3<"$1"
 }
 
 read_items "$conf"

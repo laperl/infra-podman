@@ -1211,13 +1211,68 @@ jobs:
           [[ $($CHECK latest) > $before ]] || { echo "::error::the second run saved nothing"; exit 1; }
           $CHECK ok
 
+      # R74, docs/START_MODE.md: what the backup needs starts with it, and stays running.
+      - name: With PostgreSQL stopped, the backup starts it and ends well
+        run: |
+          $AS systemctl --user stop dev-pg-main.service
+          $AS systemctl --user start dev-backup.service
+          $AS systemctl --user is-active dev-pg-main.service || { echo "::error::dev-pg-main does not stay running"; exit 1; }
+          $CHECK ok
+
+      # It waits the whole 5 minutes of backup-prepare.sh.
       - name: A failed run is recorded with its reason
         run: |
           $AS systemctl --user stop dev-pg-main.service
+          $CHECK broken-pg on
           if $AS systemctl --user start dev-backup.service; then echo "::error::backup succeeded without PostgreSQL"; exit 1; fi
-          $CHECK failed "dev-pg-main no está en marcha"
+          $CHECK failed "dev-pg-main no está sano tras esperar 300 s"
+          $CHECK broken-pg off
           $AS systemctl --user start dev-pg-main.service
           for _ in $(seq 1 30); do $AS podman healthcheck run dev-pg-main && break; sleep 3; done
+
+      - name: PostgreSQL stops while the backup waits for it, dumps it or has dumped it
+        run: |
+          $CHECK cut-waiting
+          $CHECK cut-dumping
+          $CHECK cut-saved
+          $AS systemctl --user start dev-backup.service
+          $CHECK ok
+
+      # Retired, and still in what the backup reads: its unit is not installed any more.
+      - name: A retired PostgreSQL that is still in the backup fails at once
+        run: |
+          # shellcheck disable=SC2016
+          $AS sh -c 'd=$HOME/.config/infra-podman/backup/backup.d; mkdir -p "$d"; echo "pg pg-gone dev-pg-gone" > "$d/gone.conf"'
+          before=$SECONDS
+          if $AS systemctl --user start dev-backup.service; then echo "::error::the backup says nothing of dev-pg-gone"; exit 1; fi
+          ((SECONDS - before < 120)) || { echo "::error::it waited for a PostgreSQL that is not installed"; exit 1; }
+          $CHECK failed "dev-pg-gone no está instalado"
+          # shellcheck disable=SC2016
+          $AS sh -c 'rm "$HOME/.config/infra-podman/backup/backup.d/gone.conf"'
+
+      - name: An apply that needs a copy waits for the one already running, and then makes its own
+        run: |
+          $CHECK slow-dump
+          if tests/lifecycle/playbook.sh -i "$INV" tests/lifecycle/backup-now.yml -e backup_timeout=5s > wait.log 2>&1; then
+            echo "::error::it did not wait for the backup already running"; exit 1
+          fi
+          cat wait.log >> all.log
+          grep -q 'has not ended in' wait.log || { cat wait.log; echo "::error::unexpected refusal"; exit 1; }
+          $CHECK reason-free
+          tests/lifecycle/playbook.sh -i "$INV" tests/lifecycle/backup-now.yml > wait.log 2>&1 &
+          pid=$!
+          for _ in $(seq 1 60); do grep -q 'Wait for a backup that is already running' wait.log && break; sleep 1; done
+          sleep 5
+          kill -0 "$pid" || { cat wait.log; echo "::error::it does not wait"; exit 1; }
+          $CHECK reason-free
+          $CHECK release
+          wait "$pid" || { cat wait.log; exit 1; }
+          cat wait.log >> all.log
+          $CHECK reason-free
+          $CHECK kept pre-purge
+          $CHECK ok
+          # The 5 minutes are tested above: from here on, 15 s for a PostgreSQL that will not start.
+          $AS systemctl --user set-environment INFRA_BACKUP_WAIT_SECONDS=15
 
       - name: Retention keeps 7 daily, 12 monthly and 5 yearly (R28)
         run: $CHECK retention
@@ -1241,6 +1296,78 @@ jobs:
           $CHECK kept daily
           $AS podman exec dev-pg-main psql -X -U ci_admin -d lifecycle_app -tAq -c "SELECT count(*) FROM app.t" | grep -qx 1000 \
             || { echo "::error::the data did not survive"; exit 1; }
+
+      # The image of the installed unit counts, not the one of a running container. Nothing hides
+      # the good copy: there are others of the same day, before and after it.
+      - name: The same with PostgreSQL stopped; a broken one lets go back, and nothing else
+        run: |
+          restic=$(sed -n 's/^restic_image: *"\([^"]*\)".*/\1/p' playbooks/group_vars/all/images.yml)
+          postgres=$(sed -n 's/^postgres_image: *"\([^"]*\)".*/\1/p' playbooks/group_vars/all/images.yml)
+          before=$($CHECK newest pre-upgrade)
+          $AS systemctl --user stop dev-pg-main.service
+          if tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml -e "postgres_image=$restic" \
+            -e quadlet_deploy_health_retries=2 > image.log 2>&1; then
+            echo "::error::PostgreSQL ran on the restic image"; exit 1
+          fi
+          cat image.log >> all.log
+          grep -A1 'Run the backup now' image.log | grep -q '^changed:' || { echo "::error::no backup before the image change"; exit 1; }
+          good=$($CHECK newest pre-upgrade)
+          [[ $good != "$before" ]] || { echo "::error::the backup before the image change saved nothing"; exit 1; }
+          # Another new image, with a PostgreSQL that cannot be dumped: refused.
+          $AS podman tag "$postgres" localhost/ci-postgres:1
+          other=localhost/ci-postgres@$($AS podman image inspect localhost/ci-postgres:1 --format '{{.Digest}}')
+          if tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml -e "postgres_image=$other" > other.log 2>&1; then
+            echo "::error::the image changed without its copy"; exit 1
+          fi
+          cat other.log >> all.log
+          grep -q 'NOT been changed' other.log || { cat other.log; echo "::error::unexpected refusal"; exit 1; }
+          # Back to the one it had: it warns and goes on.
+          tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml --check 2>&1 | tee -a all.log
+          tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml 2>&1 | tee back.log | tee -a all.log
+          grep -q 'AVISO: no se ha podido hacer la copia previa' back.log || { echo "::error::it does not say that there is no copy"; exit 1; }
+          $CHECK has "$good"
+          $AS podman exec dev-pg-main psql -X -U ci_admin -d lifecycle_app -tAq -c "SELECT count(*) FROM app.t" | grep -qx 1000 \
+            || { echo "::error::the data did not survive"; exit 1; }
+
+      # The apply ends in the restart, before any healthcheck.
+      - name: A new image that cannot even be restarted lets go back too
+        run: |
+          restic=$(sed -n 's/^restic_image: *"\([^"]*\)".*/\1/p' playbooks/group_vars/all/images.yml)
+          $CHECK broken-pg on
+          if tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml -e "postgres_image=$restic" > image.log 2>&1; then
+            echo "::error::PostgreSQL ran on the restic image"; exit 1
+          fi
+          cat image.log >> all.log
+          if grep -q 'Wait until the healthcheck passes' image.log; then echo "::error::it did restart"; exit 1; fi
+          good=$($CHECK newest pre-upgrade)
+          $CHECK broken-pg off
+          tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml 2>&1 | tee back.log | tee -a all.log
+          grep -q 'AVISO: no se ha podido hacer la copia previa' back.log || { echo "::error::it does not say that there is no copy"; exit 1; }
+          $CHECK has "$good"
+
+      # The new image works and changes the data, as a new version of Firefly does with its
+      # database: going back the same day, running or stopped, keeps the copy made before it.
+      - name: Going back from an image that works keeps the good copy
+        run: |
+          postgres=$(sed -n 's/^postgres_image: *"\([^"]*\)".*/\1/p' playbooks/group_vars/all/images.yml)
+          other=localhost/ci-postgres@$($AS podman image inspect localhost/ci-postgres:1 --format '{{.Digest}}')
+          for how in running stopped; do
+            tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml -e "postgres_image=$other" 2>&1 | tee -a all.log
+            good=$($CHECK newest pre-upgrade)
+            $AS podman exec dev-pg-main psql -X -U ci_admin -d lifecycle_app -q -c "CREATE TABLE app.migrated_$how (n int)"
+            if [[ $how == stopped ]]; then $AS systemctl --user stop dev-pg-main.service; fi
+            tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml 2>&1 | tee back.log | tee -a all.log
+            if grep -q 'AVISO: no se ha podido' back.log; then echo "::error::no copy when going back ($how)"; exit 1; fi
+            [[ $($CHECK newest pre-upgrade) == "$good" ]] || { echo "::error::the copy of going back looks like the good one ($how)"; exit 1; }
+            back=$($CHECK newest pre-rollback)
+            [[ $back != "${last:-}" ]] || { echo "::error::no copy when going back ($how)"; exit 1; }
+            last=$back
+            $CHECK has "$good"
+          done
+          $CHECK week
+          $AS systemctl --user unset-environment INFRA_BACKUP_WAIT_SECONDS
+          tests/lifecycle/playbook.sh -i "$INV" playbooks/postgres.yml 2>&1 | tee second.log | tee -a all.log
+          grep -Eq 'changed=0 +unreachable=0 +failed=0' second.log || { echo "::error::the second apply changed something"; exit 1; }
 
       # docs/POSTGRES.md, section 7: removing a database from the inventory backs it up
       # first, then drops it with its groups, users, secrets and networks.
