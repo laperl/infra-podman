@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import pwd
+import re
 import subprocess
 import sys
 import time
@@ -341,16 +342,41 @@ def apply_to(column: str | None = None) -> Callable[[str], None]:
     return run
 
 
+# It looks at what would change without writing it (check_mode: true), and Ansible counts it as a change.
+LOOK = "quadlet_deploy : See which network units are about to change"
+
+
+def changed_tasks(out: str) -> set[str]:
+    """The tasks that say they changed something, by the name that Ansible prints."""
+    found, task = set(), ""
+    for line in out.splitlines():
+        if title := re.match(r"(?:TASK|RUNNING HANDLER) \[(.*)\]", line):
+            task = title[1]
+        elif line.startswith("changed: "):
+            found.add(task)
+    return found
+
+
+def on_disk() -> str:
+    """Every unit of the service user, and the network of what is needed as Podman has it."""
+    folders = [f"{USER.pw_dir}/.config/{name}" for name in ("containers/systemd", "systemd/user")]
+    files = service("find", *folders, "-type", "f", "-exec", "sha256sum", "{}", "+")
+    return "\n".join(sorted(files.splitlines())) + service("podman", "network", "inspect", f"{unit(NEEDED)}-net")
+
+
 def network_of_needed(refused: bool = False) -> Callable[[str], None]:
     """Only the network of what is needed changes, and no dependent is on it: the value is its own,
     so that the next apply of a dependent does not create its network again too."""
     def run(dependent: str) -> None:
         values = {**Values.now(), "probe_only": [name_of(NEEDED)], "probe_network": f"needed-{time.monotonic_ns()}"}
+        before = on_disk()
         out = apply(good=not refused, **values)
         if refused and f"the task {unit(dependent)} is working and uses it" not in out:
             failures.append(f"apply_needed_network_task: refused for another reason: {out[-800:]}")
-        if refused and "changed=0 " not in out:
-            failures.append(f"apply_needed_network_task: the refused apply changed something: {out[-800:]}")
+        if refused and (changed_tasks(out) != {LOOK} or "changed=1 " not in out):
+            failures.append(f"apply_needed_network_task: the refused apply changed something: {changed_tasks(out)} {out[-800:]}")
+        if refused and on_disk() != before:
+            failures.append("apply_needed_network_task: the refused apply changed a unit or the network")
         if not refused and "changed=0 " not in apply(**values):
             failures.append("apply_needed_network: a second apply shows changes")
     return run
