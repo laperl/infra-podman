@@ -18,7 +18,7 @@ flowchart TD
     A{¿Termina sola<br>cuando acaba?} -->|No: es un servicio| B{¿Que la arranque<br>la máquina al encender?}
     A -->|Sí: es una tarea| C{¿Tiene que<br>lanzarse sola?}
     B -->|Sí| D[start_mode: always]
-    B -->|No, la arranco yo| E[start_mode: on_demand]
+    B -->|No: yo, u otra<br>que la necesite| E[start_mode: on_demand]
     C -->|No, la lanzo yo| F[start_mode: on_demand]
     C -->|Sí, a una hora| G[start_mode: on_demand<br>y schedule]
 ```
@@ -187,6 +187,7 @@ flowchart LR
 - **Si una tarea está trabajando con algo que se va a parar, no rehace la red:** se niega, dice cuál es y no cambia nada. Espera a que termine y repite. No ve una importación a medias, que no es una tarea, ni una tarea que empiece justo después de mirarlo.
 - **Postgres también:** la copia diaria enciende el que esté parado, lo pararas tú o un `apply` por no estar sano. Si no quieres que vuelva mientras lo miras, para antes `prod-backup.timer`, y arráncalo al terminar.
 - **Firefly puede volver sin que lo pidas:** si lo paraste y después falla el importador, systemd reinicia el importador, y con él su Firefly.
+- **Firefly en `on_demand` con `tasks_schedule`:** a esa hora se enciende para hacer sus tareas, y se queda encendido. Y si su importador está en `always`, se enciende con él al encender la máquina.
 
 Parar algo que otros usan no se bloquea ni se pregunta. Para ver antes a quién afecta:
 
@@ -216,12 +217,12 @@ firefly_instances:
 
 | Qué | Dónde se escribe | Hoy admite |
 | --- | --- | --- |
-| LiteLLM, pgAdmin, Data Importer | `start_mode` en su instancia | `always`, `on_demand` |
+| LiteLLM, pgAdmin, Firefly, Data Importer | `start_mode` en su instancia | `always`, `on_demand` |
 | Almacén de observabilidad | `obs_store_start_mode` | `always`, `on_demand` |
 | Agentes de observabilidad | `obs_agent_start_mode` | `always`, `on_demand` |
 | Servidor de copias | `backup_server_start_mode` | `always`, `on_demand` |
 | Servidor de modelos falso, solo en DEV | `onlydev_model_server_start_mode` | `always`, `on_demand` |
-| Postgres y Firefly | No se escribe: el `plan` lo rechaza | Solo `always`, hasta su PR ([`ROADMAP.md`](ROADMAP.md)) |
+| Postgres | No se escribe: el `plan` lo rechaza | Solo `always`, hasta su PR ([`ROADMAP.md`](ROADMAP.md)) |
 | Copia diaria y su envío | `backup_schedule` y `backup_copy_schedule` | Tareas: con horario, o sin él |
 | Tareas propias de Firefly | `tasks_schedule` en su instancia | Tarea: con horario, o sin él |
 

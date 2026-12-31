@@ -29,7 +29,7 @@ Así es mientras no escribas `networking.egress` en la instancia ([`README.md`](
 
 - **Cada instancia está en su red de Podman interna**, sin salida, cuyo único otro miembro es su Postgres: `prod-ff-<instancia>-pg-main-net` ([SPEC](../SPEC.md) 4.4, 4.12). Ni internet, ni la red de casa, ni otros contenedores.
 - **Se llega a él solo desde el portátil**, por un puerto en `127.0.0.1`, publicado desde esa misma red interna. Elegido por el operador el 2026-11-07 frente a un proxy delante o una segunda red. Sin root funciona y el contenedor sigue sin salida (comprobado con Podman 4.9.3, [`COMPATIBILITY.md`](../COMPATIBILITY.md)); con root no funcionaría. Probado en `lifecycle` con Podman 4.9; 🔍 falta probarlo en el portátil, con Podman 5 y SELinux.
-- **Siempre en marcha**, como servicio de `svc_runner`, y se abre desde el menú de Sway con su lanzador (R47).
+- **Es un servicio de `svc_runner`.** Quién lo arranca lo dice su `start_mode`: `always` (por defecto), la máquina al encender; `on_demand`, tú, su importador o sus tareas ([`START_MODE.md`](../START_MODE.md)). Al arrancar enciende también su Postgres. Se abre desde el menú de Sway con su lanzador (R47), que solo abre el navegador: si está parado, no conecta.
 - **Se prueba en `lifecycle`**, que comprueba que desde el contenedor de Firefly:
   - no se llega a una IP pública;
   - no se resuelve un nombre de internet;

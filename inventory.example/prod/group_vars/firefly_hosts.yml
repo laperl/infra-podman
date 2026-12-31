@@ -18,6 +18,7 @@ firefly_instances:
     # cpus: "1"
     # pids_limit: 200
     tasks_schedule: "*-*-* 05:30:00"   # its own tasks, every day at 05:30; without it, only by hand
+    # start_mode: on_demand      # you start it when you need it, and its PostgreSQL with it (default always, docs/START_MODE.md)
     # launcher_command: [flatpak, run, org.mozilla.firefox, --new-window]   # default [xdg-open]
   # A canary, to try a new image before casa: its own database ff_canary and secrets
   # ff-canary-app-key and ff-canary-db-password.

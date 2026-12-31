@@ -812,7 +812,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - **Un `task_type` en el inventario:** repetiría lo que ya dice `Type=oneshot`, y podría contradecirlo.
   - **Que el `apply` respete cualquier cosa parada:** un servicio caído en producción se quedaría caído sin avisar.
   - **Recordar si estaba en marcha antes de apagar:** Podman tampoco lo hace (`unless-stopped` es igual que `always`), y siempre parada es más previsible.
-- **Por partes:** aquí, la regla para todos, y `on_demand` en LiteLLM, pgAdmin, la observabilidad, el servidor de copias y onlydev. Postgres, Firefly y su Data Importer la cumplen con `always` y **rechazan** `on_demand` hasta sus PR ([`ROADMAP.md`](ROADMAP.md)). El Data Importer ya lo admite (R74).
+- **Por partes:** aquí, la regla para todos, y `on_demand` en LiteLLM, pgAdmin, la observabilidad, el servidor de copias y onlydev. Postgres, Firefly y su Data Importer la cumplen con `always` y **rechazan** `on_demand` hasta sus PR ([`ROADMAP.md`](ROADMAP.md)). El Data Importer y Firefly ya lo admiten (R74).
 - **Aprobada por:** el operador, el 2026-12-25; con este modelo, el 2026-12-29; el horario solo en el inventario, el 2026-12-30.
 - **SPEC:** 4.2.
 
@@ -853,6 +853,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **Los casos** están en `tests/lifecycle/start-mode/cases.yml`, como los de la R72, y el CI los provoca de verdad. La tabla y el grafo, en [`START_MODE.md`](START_MODE.md), apartado 4.
 - **Fuentes:** `Requires=`, `Wants=` y `After=`, en [systemd.unit de systemd 255](https://manpages.ubuntu.com/manpages/noble/man5/systemd.unit.5.html). Quadlet pasa `[Unit]` a systemd tal cual, y se nombra el `.service`: [Podman 4.9](https://docs.podman.io/en/v4.9.0/markdown/podman-systemd.unit.5.html).
 - **El Data Importer admite `on_demand`:** al pararlo quedaba con error (137), porque su imagen pide `SIGQUIT` y no le hace caso. Con `--stop-signal=SIGTERM` termina con 0. Sin `SuccessExitStatus=`, que taparía errores de verdad.
+- **Firefly también lo admite** (2026-12-31), y por lo mismo se para con `SIGTERM`: con `SIGINT`, la señal de su Compose oficial, quedaba con error (111) cada vez que se paraba.
 - **Aceptado por el operador:**
   - Si paró Firefly y después falla el importador, systemd reinicia el importador, y con él Firefly.
   - Un `apply` que reinicia Firefly corta la tarea que esté trabajando dentro. Se ve como error.
@@ -860,10 +861,10 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **La copia previa a un cambio de imagen (D11) se hace también con la aplicación parada, y al volver atrás:** se compara con la imagen de la unidad instalada. Tras cada copia correcta se apunta qué imagen había; si se vuelve a esa y no se puede copiar, el `apply` avisa y sigue, porque un Postgres roto no se puede volcar y no habría forma de volver. Con cualquier otra imagen, se para. La de volver atrás lleva su propio motivo, `pre-rollback`: con el mismo, volver atrás más de 7 días después borraba la buena.
 - **Rehacer una red no deja a nadie parado** (aprobado el 2026-12-31). Para rehacerla se paran los contenedores que están en ella, y con ellos quien no puede funcionar sin ellos, que se quedaba parado. `quadlet_deploy` pregunta antes a systemd quién depende de ellos (`systemctl list-dependencies --reverse`, también en cadena), sin nombrar aplicaciones:
   - Los servicios que estaban en marcha se vuelven a arrancar al final, después de la comprobación de salud: si lo que necesitan no queda sano, no se arrancan (D11).
-  - Con una tarea trabajando, el `apply` se niega y no cambia nada: cortada, puede dejar su trabajo a medias. Que se niegue también cuando un `apply` normal reinicia algo es el PR siguiente ([`ROADMAP.md`](ROADMAP.md)).
+  - Con una tarea trabajando, el `apply` se niega y no cambia nada: cortada, puede dejar su trabajo a medias. Que se niegue también cuando un `apply` normal reinicia algo se descartó el 2026-12-31, por puntual: solo se hará si llega a molestar ([`ROADMAP.md`](ROADMAP.md)).
   - Por eso una tarea que trabaja dentro de otro contenedor tiene que declararlo: `tests/unit/test_app_contract.py` falla si no.
   - **Descartado: no copiar si un `apply` la paró por no estar sana.** No cubría pararla a mano ni un fallo al reiniciar, y dejaba sin copia una actualización hecha sobre algo ya parado.
 - **Un `apply` que necesita una copia no se une a otra ya en marcha:** la espera, como mucho `backup_timeout` (2 h), y hace la suya.
 - **Descartado: parar solo lo que nadie usa.** `always` y `on_demand` dicen quién arranca, no quién para. systemd no distingue quién arrancó algo, así que apagaría también lo que abre el operador; evitarlo pedía un interruptor por servicio y una unidad de gracia. Y ahorra poco: lo que más ocupa (pgAdmin, unos 240 MB) ya lo abre y lo cierra él. Con ello se descartan `StopWhenUnneeded=`, un `.target` como interruptor, «úsalo y déjalo como estaba» y la activación por socket (`systemd-socket-proxyd`).
-- **Aprobada por:** el operador, el 2026-12-30.
+- **Aprobada por:** el operador, el 2026-12-30; Firefly en `on_demand`, el 2026-12-31.
 - **SPEC:** 4.2 y 4.3.

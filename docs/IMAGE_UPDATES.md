@@ -86,6 +86,8 @@ Lo que hace cada aplicación sola al cambiar de imagen:
 | pgAdmin 4 | Nada: perder su volumen cuesta poco ([`services/pgadmin.md`](services/pgadmin.md), apartado 6) | Ansible la para y no vuelve atrás solo |
 | Backup (restic) | Nada | La copia siguiente falla y te avisa el escritorio |
 
+**Si está parada en `on_demand`,** el `apply` no la arranca, así que tampoco comprueba que quede sana: Firefly cambia su base cuando la arranques. Arráncala después del `apply` y mira que esté sana ([`OPERATIONS.md`](OPERATIONS.md), apartado 4).
+
 ## 6. Si sale mal
 
 1. **Ansible para el servicio, pero no vuelve atrás solo.** Sus logs: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md), en el apartado de esa aplicación.
@@ -133,7 +135,7 @@ Un canario es una **segunda instancia de la misma aplicación** que recibe la ve
 
 **Cuándo merece la pena:** en aplicaciones que migran su base al actualizar y cuyos datos te importan, como Firefly. En pgAdmin o en el backup no: no tienen una base que migrar y se recuperan rápido.
 
-**Lo que cuesta:** una instancia más, siempre en marcha, con su base, sus dos secretos y su puerto. Firefly gasta poco (unos 70 MB).
+**Lo que cuesta:** una instancia más, con su base, sus dos secretos y su puerto. Firefly gasta poco (unos 70 MB).
 
 ### Montarlo, una sola vez (Firefly)
 

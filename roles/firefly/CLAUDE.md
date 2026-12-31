@@ -25,3 +25,4 @@ Firefly III en contenedores Quadlet sin root, sobre la Postgres de la plataforma
 
 - `lint`: renderiza `firefly.container` y su `.volume`, política y generador de Podman 4.9.
 - `lifecycle`, job `firefly`, con `tests/lifecycle/check-firefly.sh` y dos instancias (`casa` y `canary`, con otra imagen, otra memoria y otro navegador): rechazos claros (nombres o puertos repetidos, comando del navegador peligroso, sin secretos, clave de longitud mala); plan, apply, reaplicar y plan sin cambios; puerto, endurecimiento, base propia, `_reader`, aislamiento también entre instancias, primer usuario, tareas diarias, lanzadores, espera a Postgres; una instancia quitada del inventario solo se avisa; retirar una sin tocar la otra; destruir conservando datos; y los bloques de Firefly de `docs/OPERATIONS.md`.
+- `lifecycle`, job `firefly_importer`: `start_mode` con el Firefly real (`tests/lifecycle/start-mode.sh`): parado sin error, un `apply` no lo arranca, y vuelta a `always`.

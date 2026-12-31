@@ -193,6 +193,7 @@ git verify-commit HEAD
 | `memory`, `cpus`, `pids_limit` | `512m`, `1`, `200` | Límites. Medido en DEV: unos 70 MB y 12 procesos |
 | `start_timeout` | `300` | Segundos que espera a que Postgres esté sano al arrancar |
 | `tasks_schedule` | ninguno: solo cuando tú las lances | Cuándo se hacen sus tareas, como `"*-*-* 05:30:00"` ([`START_MODE.md`](../START_MODE.md), apartado 5) |
+| `start_mode` | `always` | `on_demand` si solo lo quieres cuando lo arranques tú, u otro que lo necesite ([`START_MODE.md`](../START_MODE.md)) |
 | `launcher` | `true` | `false` para no poner lanzador |
 | `launcher_name` | `Firefly III (<instancia>)` | Su nombre en el menú |
 | `launcher_command` | `[xdg-open]` | El navegador, como lista de palabras y sin la dirección |

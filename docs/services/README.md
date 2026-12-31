@@ -112,7 +112,7 @@ Lo que una instancia no dice lo toma del valor por defecto del rol (`roles/<app>
 
 ## 7. Modo de arranque y quitar una instancia
 
-**Quién arranca cada instancia** lo dice su `start_mode`: `always` (por defecto) u `on_demand`, si solo la quieres cuando la arranques tú. Qué pasa en cada caso, cómo se escribe y qué lo admite hoy: [`START_MODE.md`](../START_MODE.md).
+**Quién arranca cada instancia** lo dice su `start_mode`: `always` (por defecto) u `on_demand`, si solo la quieres cuando la arranques tú, u otra que la necesite. Qué pasa en cada caso, cómo se escribe y qué lo admite hoy: [`START_MODE.md`](../START_MODE.md).
 
 Con `on_demand`, su lanzador del menú solo abre el navegador: si está parada, da error de conexión.
 
