@@ -341,6 +341,21 @@ def apply_to(column: str | None = None) -> Callable[[str], None]:
     return run
 
 
+def network_of_needed(refused: bool = False) -> Callable[[str], None]:
+    """Only the network of what is needed changes, and no dependent is on it: the value is its own,
+    so that the next apply of a dependent does not create its network again too."""
+    def run(dependent: str) -> None:
+        values = {**Values.now(), "probe_only": [name_of(NEEDED)], "probe_network": f"needed-{time.monotonic_ns()}"}
+        out = apply(good=not refused, **values)
+        if refused and f"the task {unit(dependent)} is working and uses it" not in out:
+            failures.append(f"apply_needed_network_task: refused for another reason: {out[-800:]}")
+        if refused and "changed=0 " not in out:
+            failures.append(f"apply_needed_network_task: the refused apply changed something: {out[-800:]}")
+        if not refused and "changed=0 " not in apply(**values):
+            failures.append("apply_needed_network: a second apply shows changes")
+    return run
+
+
 DEPENDENCIES: dict[str, tuple[Callable[[str], None], Callable[[str], None]]] = {
     "start_dependent": (at_rest, start),
     "start_dependent_needed_up": (needed_up, start),
@@ -352,6 +367,8 @@ DEPENDENCIES: dict[str, tuple[Callable[[str], None], Callable[[str], None]]] = {
     "stop_needed": (both_up, lambda dependent: stop(NEEDED)),
     "start_needed_again": (needed_was_stopped, lambda dependent: start(NEEDED)),
     "apply_needed": (both_up, apply_to(NEEDED)),
+    "apply_needed_network": (both_up, network_of_needed()),
+    "apply_needed_network_task": (both_up, network_of_needed(refused=True)),
     "apply_dependent": (for_an_apply, apply_to()),
     "needed_fails_once": (both_up, lambda dependent: write(NEEDED, "do", "fail-once\n")),
     "dependent_fails_once": (only_dependent_up, lambda dependent: write(dependent, "do", "fail-once\n")),

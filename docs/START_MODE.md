@@ -168,6 +168,8 @@ flowchart LR
 | Paras lo necesitado | Parada, sin error | Parada, sin error | Sigue en marcha, sin tocarla | Parada, con error (c) |
 | Vuelves a arrancar lo necesitado | Arranca | Parada, sin error | Sigue en marcha, sin tocarla | Parada, con error |
 | Un `apply` reinicia lo necesitado | Se reinicia | Se reinicia | Sigue en marcha, sin tocarla | Parada, con error (c) |
+| Un `apply` rehace una red de lo necesitado en la que no está quien depende | Se reinicia | Se reinicia | Sigue en marcha, sin tocarla | — |
+| Lo mismo, con una tarea que lo usa trabajando: el `apply` se niega | Sigue en marcha, sin tocarla | — | — | Sigue en marcha, sin tocarla |
 | Un `apply` reinicia a quien depende; lo necesitado, parado | Arranca | Arranca (solo si es `always`) | Se reinicia | — |
 | Lo necesitado falla una vez | Se reinicia | Se reinicia | Sigue en marcha, sin tocarla | Parada, con error (c) |
 | Quien depende falla una vez; lo necesitado, parado | Arranca | — | Se reinicia | — |
