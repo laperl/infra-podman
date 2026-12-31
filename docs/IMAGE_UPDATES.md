@@ -90,26 +90,31 @@ Lo que hace cada aplicación sola al cambiar de imagen:
 
 1. **Ansible para el servicio, pero no vuelve atrás solo.** Sus logs: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md), en el apartado de esa aplicación.
 2. **Vuelve a la versión anterior:** saca el tag anterior (`git checkout v<anterior>`) y `plan` y `apply` de esa aplicación ([`WORKFLOW.md`](WORKFLOW.md), paso 6).
-3. **Si la versión nueva ya migró la base,** la anterior puede no arrancar con ella. Restaura la copia `pre-upgrade` ([`OPERATIONS.md`](OPERATIONS.md), apartado 5.1) y después aplica la versión anterior.
+3. **Si la versión nueva ya migró la base,** la anterior puede no arrancar con ella. Restaura la copia `pre-upgrade` buena (abajo) y arranca la aplicación.
 
-**Al volver atrás no se hace otra copia** si el `apply` paró la aplicación por no estar sana y sigue parada: la buena es la que se hizo antes de cambiar la imagen, y otra del mismo día la sustituiría. El `plan` y el `apply` lo dicen: `AVISO: … cambia de imagen SIN copia previa`.
+**Al volver atrás también se hace una copia**, y no borra la buena: se guardan todas las de los últimos 7 días. Si no se puede hacer, porque Postgres está roto, el `apply` lo avisa y sigue (`AVISO: no se ha podido hacer la copia previa`), después de esperar unos 5 minutos. Solo si vuelves a la imagen de antes: si pones otra versión nueva y la copia falla, se para. Con Postgres roto, vuelve primero a la anterior y actualiza después.
 
-**No actualices algo que ya estaba parado por un fallo.** Ejemplo:
+**Restaura la buena, no la más nueva.** Ejemplo:
 
-| Hora | Qué pasa |
-| --- | --- |
-| 13:00 | Copia diaria |
-| 17:00 | Apuntas 5 gastos en Firefly |
-| 18:00 | Un `apply` con un ajuste mal puesto: Firefly no queda sano y se para |
-| 18:30 | Sin arreglarlo, aplicas una versión nueva: sale el `AVISO`, porque no hay copia previa |
+| Hora | Qué pasa | Copia `pre-upgrade` |
+| --- | --- | --- |
+| 18:00 | Actualizas Firefly | **La buena:** la base antes de migrar |
+| 18:40 | Vuelves a la versión anterior | La base ya migrada. Es la que se usa si no dices cuál |
 
-Si esa versión cambia la base y sale mal, pierdes los 5 gastos. Arréglalo primero o, si ves el `AVISO` en el `plan`, lanza antes una copia:
+Míralas, con tu instancia y tu base en `--path`. La columna `ID` es la que hace falta, y la buena, la de la hora a la que actualizaste:
 
 ```bash
-svc systemctl --user start prod-backup.service
+img=$(sudo sed -n 's/^Image=//p' ~svc_runner/.config/containers/systemd/prod-backup.container)
+svc podman run --rm --network=none --security-opt label=disable -v prod-backup-repo:/repo:ro \
+  --secret prod-backup-restic-password,type=env,target=RESTIC_PASSWORD -e RESTIC_REPOSITORY=/repo \
+  "$img" --no-lock snapshots --tag reason=pre-upgrade --path /backup/pg-laptop/pgdump/ff_laptop
 ```
 
-Lo mismo si después del fallo la arrancaste y la paraste a mano, sin otro `apply`.
+Y pásale ese ID al script. Sin `--swap` solo la comprueba; con `--swap`, la cambia por la que está en uso ([`OPERATIONS.md`](OPERATIONS.md), apartado 5, dice qué parar antes):
+
+```bash
+scripts/restore-db.sh --snapshot <ID> pg-laptop ff_laptop
+```
 
 ## 7. El canario
 

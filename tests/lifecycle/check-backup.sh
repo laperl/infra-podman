@@ -13,6 +13,9 @@
 #   reason-free  no reason is left waiting for the next backup
 #   cut-dumping, cut-saved, cut-waiting  PostgreSQL stops while the backup dumps it, once it is
 #              dumped, or while the backup still waits for it (docs/START_MODE.md, section 4)
+#   newest <reason>  prints the ID of the newest snapshot of lifecycle_app with that reason
+#   has <id>   that snapshot is still in the repository
+#   week       the flag of backup-run.sh that keeps the last 7 days, on fake-dated snapshots
 #   destroyed  timer and container unit gone, repository kept (SPEC 4.2)
 set -Eeuo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -147,6 +150,28 @@ case $1 in
       | jq -e --arg p "/backup/pg-main/pgdump/$db" 'any(.[]; .paths == [$p])' >/dev/null \
       || fail "no pgdump snapshot of $db tagged reason=$2"
     ;;
+  newest)
+    restic_cli snapshots --json --tag "app=pg-main,type=pgdump,reason=$2" --path /backup/pg-main/pgdump/lifecycle_app \
+      | jq -er 'max_by(.time) | .id'
+    ;;
+  has)
+    restic_cli snapshots --json | jq -e --arg id "$2" 'any(.[]; .id == $id)' >/dev/null || fail "the snapshot $2 is gone"
+    ;;
+  week)
+    # The installed script, not the one of the repository. An update in November, two copies the
+    # same day in December (the first one is the good one) and the next update, in February.
+    within=$("$as" grep -o -- '--keep-within [0-9a-z]*' "$home/.local/share/infra-podman/backup/backup-run.sh")
+    [[ $within == "--keep-within 7d" ]] || fail "backup-run.sh says: $within"
+    kept=$("$as" podman run --rm --network=none --entrypoint /bin/sh -e RESTIC_PASSWORD=retention-test \
+      -e RESTIC_REPOSITORY=/tmp/r "$image" -c "
+        set -e; restic init -q; echo x > /tmp/f
+        copy() { restic backup -q --host h --time \"\$1\" /tmp/f
+          restic forget -q --host h $within --keep-daily 7 --keep-monthly 12 --keep-yearly 5
+          restic snapshots --json; echo; }
+        copy '2025-11-20 10:00:00' >/dev/null; copy '2025-12-30 18:00:00' >/dev/null
+        copy '2025-12-30 18:40:00'; copy '2026-02-15 10:00:00'" | jq -r 'map(.time[5:16]) | sort | join(" ")')
+    [[ $kept == $'11-20T10:00 12-30T18:00 12-30T18:40\n02-15T10:00 11-20T10:00 12-30T18:40' ]] || fail "kept: $kept"
+    ;;
   broken-pg)
     # A drop-in of systemd: the unit of the repository is not touched.
     if [[ $2 == on ]]; then
@@ -213,6 +238,6 @@ case $1 in
     "$as" podman volume exists dev-backup-repo || fail "the repository volume was removed (SPEC 4.2)"
     [[ $(restic_cli snapshots --json | jq length) -gt 0 ]] || fail "the snapshots are gone"
     ;;
-  *) echo "usage: $0 installed|ok|failed <text>|retention|latest|kept <reason>|broken-pg on/off|slow-dump|release|reason-free|cut-dumping|cut-saved|cut-waiting|destroyed" >&2; exit 2 ;;
+  *) echo "usage: $0 installed|ok|failed <text>|retention|latest|kept <reason>|broken-pg on/off|slow-dump|release|reason-free|cut-dumping|cut-saved|cut-waiting|newest <reason>|has <id>|week|destroyed" >&2; exit 2 ;;
 esac
-[[ $1 == latest ]] || echo "ok: $1"
+[[ $1 == latest || $1 == newest ]] || echo "ok: $1"

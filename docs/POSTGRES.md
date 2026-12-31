@@ -38,7 +38,7 @@ Estos parámetros solo se fijan al crear la base por primera vez. Cambiarlos des
 - solo lee: no puede modificar ni borrar nada;
 - los backups lo usan para volcar **todas** las bases de cada instancia, una a una, y los roles sin sus contraseñas (fase 1e1).
 
-**Cambio de imagen:** antes de reiniciar una instancia con una imagen nueva, el `apply` hace un backup (`reason=pre-upgrade`), también si está parada, y se para si falla (D11). La excepción, al volver atrás: [`IMAGE_UPDATES.md`](IMAGE_UPDATES.md), apartado 6.
+**Cambio de imagen:** antes de reiniciar una instancia con una imagen nueva, el `apply` hace un backup (`reason=pre-upgrade`), también si está parada, y se para si falla (D11). Al volver a la imagen de antes, si falla avisa y sigue: [`IMAGE_UPDATES.md`](IMAGE_UPDATES.md), apartado 6.
 
 **Contenedor endurecido** (el mismo que el operador ya usaba con Podman; comprobado con Podman 4.9 en `lifecycle`):
 - `ReadOnly=true`, con `Tmpfs` para `/var/run/postgresql` y `/tmp`;

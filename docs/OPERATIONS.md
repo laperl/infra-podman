@@ -314,7 +314,7 @@ scripts/restore-db.sh --server servidor pg-main <base>
 
 - Sale `IGUALES` si la copia tiene las mismas filas que la base en uso. Si algo ha cambiado después de la copia, sale `DISTINTAS` con las tablas y sus filas (solo números) y termina con 3: no es un fallo.
 - **Para restaurar de verdad**, lo mismo con `--swap`. Antes, para la aplicación que usa la base y cierra pgAdmin: el script no la cambia si alguien está conectado. Con Firefly, para también su importador, que podría volver a encenderla (R74). Te pide que escribas el nombre de la base y deja la de antes como `<base>_antigua`. Al terminar te dice cómo deshacerlo y qué falta (`apply postgres`, arrancar la aplicación).
-- Otra copia que no sea la más nueva: `--snapshot <ID>` (apartado 2).
+- Otra copia que no sea la más nueva: `--snapshot <ID>` (apartado 2). **Tras volver atrás de una actualización, la buena no es la más nueva:** [`IMAGE_UPDATES.md`](IMAGE_UPDATES.md), apartado 6.
 
 ### 5.1 Desde la copia local
 

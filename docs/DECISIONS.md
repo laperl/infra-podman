@@ -248,6 +248,7 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
 - **Decisión:** el repositorio local de restic guarda 7 copias diarias, 12 mensuales y 5 anuales (`restic forget --keep-daily 7 --keep-monthly 12 --keep-yearly 5`).
 - **Motivo:** el esquema habitual de copias diarias, mensuales y anuales. Los 5 años cubren con margen los 4 años en que Hacienda puede revisar datos fiscales, por si Firefly guarda finanzas. `--keep-yearly 1` solo habría guardado la del año en curso.
 - **Validación:** el CI crea copias con fechas inventadas (`restic backup --time`), aplica la retención y comprueba que quedan las esperadas (PR 3/4).
+- **Ampliada (2026-12-31):** se guardan también todas las copias de los últimos 7 días (`--keep-within 7d`), contados desde la más nueva de cada motivo. Con una por día, una segunda copia `pre-upgrade` borraba la buena de ese mismo día: al volver atrás, o al actualizar dos instancias a la vez. Cuesta poco disco, porque restic no repite lo que ya tiene. Aprobada por el operador, el 2026-12-31.
 - **Aprobada por:** el operador, el 2026-11-03.
 - **SPEC:** sección 4.11.
 
@@ -856,7 +857,8 @@ Cada entrada: fecha, decisión, motivo, quién la aprobó y dónde quedó reflej
   - Si paró Firefly y después falla el importador, systemd reinicia el importador, y con él Firefly.
   - Un `apply` que reinicia Firefly corta la tarea que esté trabajando dentro. Se ve como error.
 - **La copia diaria arranca los Postgres que vuelca**, con `Wants=` y `After=`. Espera en `backup-prepare.sh`, y no en su unidad, para que el fallo diga qué Postgres no ha llegado: 5 minutos como mucho. Uno retirado falla enseguida.
-- **La copia previa a un cambio de imagen (D11) se hace también con la aplicación parada:** se compara con la imagen de la unidad instalada. Si un `apply` la paró por no estar sana y sigue parada, no se copia, y el `plan` y el `apply` lo avisan: otra copia el mismo día sustituiría a la buena (R28), y en Postgres habría que arrancar la imagen mala.
+- **La copia previa a un cambio de imagen (D11) se hace también con la aplicación parada, y al volver atrás:** se compara con la imagen de la unidad instalada. Tras cada copia correcta se apunta qué imagen había; si se vuelve a esa y no se puede copiar, el `apply` avisa y sigue, porque un Postgres roto no se puede volcar y no habría forma de volver. Con cualquier otra imagen, se para.
+  - **Descartado: no copiar si un `apply` la paró por no estar sana.** No cubría pararla a mano ni un fallo al reiniciar, y dejaba sin copia una actualización hecha sobre algo ya parado.
 - **Un `apply` que necesita una copia no se une a otra ya en marcha:** la espera, como mucho `backup_timeout` (2 h), y hace la suya.
 - **Descartado: parar solo lo que nadie usa.** `always` y `on_demand` dicen quién arranca, no quién para. systemd no distingue quién arrancó algo, así que apagaría también lo que abre el operador; evitarlo pedía un interruptor por servicio y una unidad de gracia. Y ahorra poco: lo que más ocupa (pgAdmin, unos 240 MB) ya lo abre y lo cierra él. Con ello se descartan `StopWhenUnneeded=`, un `.target` como interruptor, «úsalo y déjalo como estaba» y la activación por socket (`systemd-socket-proxyd`).
 - **Aprobada por:** el operador, el 2026-12-30.

@@ -13,7 +13,8 @@ backup_schedule: ""
 # It and its copy to the server are tasks: nobody keeps them running.
 backup_start_mode: on_demand
 
-# Retention of the local repository (R28): 7 daily, 12 monthly and 5 yearly.
+# Retention of the local repository (R28): 7 daily, 12 monthly and 5 yearly,
+# and everything of the last 7 days (files/backup-run.sh).
 backup_keep_daily: 7
 backup_keep_monthly: 12
 backup_keep_yearly: 5
@@ -62,6 +63,8 @@ backup_pids_limit: 500
 # How long a backup may take, and how long an apply that needs one waits for another already
 # running (tasks/run_now.yml). One number and one unit, that systemd and timeout both read: 2h, 90m.
 backup_timeout: 2h
+# Set by a role that can go on without its copy (tasks/run_now.yml). Empty: it stops.
+backup_now_optional_msg: ""
 
 # Paths shared with deploy.sh and the operator's notifier. Do not override.
 backup_shared_dir: /var/lib/infra-podman
@@ -75,6 +78,8 @@ backup_home: /home/svc_runner
 # Names (SPEC 4.12). Derived; do not override.
 backup_name: "{{ infra_env }}-backup"
 backup_volume: "{{ backup_name }}-repo"
+# The image each container had before its last change (tasks/before_image_change.yml).
+backup_image_previous_file: "{{ service_user_home }}/.local/state/infra-podman/backup/previous-image/{{ backup_image_container }}"
 # For each secret, two names: *_secret_entry is the title of its KeePassXC entry
 # (<infra_site>/<entry>) and its name in infra_secrets; *_secret is the Podman secret on
 # the machine, the same with the environment in front.

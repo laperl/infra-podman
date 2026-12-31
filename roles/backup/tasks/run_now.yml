@@ -9,6 +9,8 @@
 #   backup_now_missing_msg  what to say when this machine has no backup service
 #   backup_now_plan_msg     what a plan says
 #   backup_now_failed_msg   what to say when the backup fails (the logs are added)
+#   backup_now_optional_msg optional: why the playbook goes on, with a warning, when the copy
+#                           cannot be made. Without it, the playbook stops
 #
 # Use it like this, from any role:
 #   - name: Back up before dropping a database
@@ -40,7 +42,7 @@
 
 - name: Require the backup service
   ansible.builtin.assert:
-    that: backup_now_unit.rc == 0
+    that: backup_now_unit.rc == 0 or backup_now_optional_msg | length > 0
     fail_msg: >-
       {{ backup_now_missing_msg }}
     quiet: true
@@ -72,19 +74,19 @@
   register: backup_now_wait
   changed_when: false
   failed_when: backup_now_wait.rc not in [0, 124]
-  when: not ansible_check_mode
+  when: not ansible_check_mode and backup_now_unit.rc == 0
 
 - name: Stop if it does not end (nothing is changed)
   ansible.builtin.assert:
-    that: backup_now_wait.rc == 0
+    that: backup_now_wait.rc | default(1) == 0 or backup_now_optional_msg | length > 0
     fail_msg: >-
       {{ backup_now_failed_msg }} Another backup was already running and has not ended in
       {{ backup_timeout }}. Logs: sudo journalctl _SYSTEMD_USER_UNIT={{ backup_name }}.service -n 100
     quiet: true
   when: not ansible_check_mode
 
-# After the wait: the one that was running would have taken it. Tagged with its reason (pre-upgrade, pre-drop): its own retention group, so a daily run
-# never removes it. files/backup-prepare.sh reads this file and deletes it.
+# After the wait: the one that was running would have taken it. Tagged with its reason
+# (pre-upgrade, pre-drop): its own retention group, so a daily run never removes it. files/backup-prepare.sh reads this file and deletes it.
 - name: Mark the reason of the next backup
   ansible.builtin.copy:
     content: "{{ backup_now_reason }}\n"
@@ -92,7 +94,7 @@
     mode: "0600"
   become: true
   become_user: "{{ service_user }}"
-  when: not ansible_check_mode
+  when: not ansible_check_mode and backup_now_wait.rc | default(1) == 0
 
 # Waits until the one-shot service ends; a failed backup stops the playbook here.
 - name: Run the backup now
@@ -104,13 +106,20 @@
   register: backup_now_run
   changed_when: true
   failed_when: false
-  when: not ansible_check_mode
+  when: not ansible_check_mode and backup_now_wait.rc | default(1) == 0
 
 - name: Stop if the backup failed (nothing is changed)
   ansible.builtin.assert:
-    that: backup_now_run.rc == 0
+    that: backup_now_run.rc | default(1) == 0 or backup_now_optional_msg | length > 0
     fail_msg: >-
       {{ backup_now_failed_msg }} Logs:
       sudo journalctl _SYSTEMD_USER_UNIT={{ backup_name }}.service -n 100
     quiet: true
   when: not ansible_check_mode
+
+- name: Say that it goes on without the copy
+  ansible.builtin.debug:
+    msg: >-
+      AVISO: no se ha podido hacer la copia previa. {{ backup_now_optional_msg }} Logs de la copia:
+      sudo journalctl _SYSTEMD_USER_UNIT={{ backup_name }}.service -n 100
+  when: not ansible_check_mode and backup_now_optional_msg | length > 0 and backup_now_run.rc | default(1) != 0

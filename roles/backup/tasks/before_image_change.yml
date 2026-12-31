@@ -6,10 +6,10 @@
 # service now and waits for it (run_now.yml), which starts PostgreSQL if it is stopped (R74);
 # if it fails, the image is not changed. Nothing to do without an installed unit.
 #
-# One exception: an apply stopped it for being unhealthy (its mark, roles/quadlet_deploy) and
-# it is still stopped. The good copy was made before that image, and another one now would
-# replace it (R28 keeps one a day) or, for PostgreSQL, would have to start the broken image,
-# and there would be no way back. It is only said, in plan and in apply.
+# Going back to the image it had before is the exception: that copy is wanted too, but not
+# required. The good one was made before leaving that image, and a broken PostgreSQL cannot be
+# dumped: if it were required, there would be no way back. Which image it had is written after
+# each good copy, in previous-image/<container>.
 #
 # Parameters:
 #   backup_image_container  name of the container, e.g. prod-pg-main
@@ -40,42 +40,27 @@
   failed_when: backup_image_installed.rc not in [0, 2]
   check_mode: false
 
-- name: See whether an apply stopped it for being unhealthy (D11)
-  ansible.builtin.stat:
-    path: "{{ service_user_home }}/.local/state/infra-podman/unhealthy/{{ backup_image_container }}"
-  become: true
-  become_user: "{{ service_user }}"
-  register: backup_image_mark
-
-- name: See whether it is running
+# 1: there is no such file. No copy was made before an image change yet.
+- name: Read the image it had before the last change
   ansible.builtin.command:
-    argv: [podman, container, inspect, --format, "{% raw %}{{.State.Running}}{% endraw %}", "{{ backup_image_container }}"]
-  environment: "{{ service_user_env }}"
+    argv: [cat, "{{ backup_image_previous_file }}"]
   become: true
   become_user: "{{ service_user }}"
-  register: backup_image_running
+  register: backup_image_previous
   changed_when: false
-  failed_when: false
+  failed_when: backup_image_previous.rc not in [0, 1]
   check_mode: false
 
-- name: Decide whether the image changes, and whether it is copied first
+- name: Decide whether the image changes, and whether it goes back
   ansible.builtin.set_fact:
     backup_image_changes: >-
       {{ backup_image_installed.rc == 0 and backup_image_installed.stdout | trim != backup_image_new }}
-    backup_image_broken: "{{ backup_image_mark.stat.exists and backup_image_running.stdout != 'true' }}"
-
-- name: Say that there is no copy before this image change
-  ansible.builtin.debug:
-    msg: >-
-      AVISO: {{ backup_image_container }} cambia de imagen SIN copia previa, porque un apply lo paró por no estar
-      sano y sigue parado. Si vuelves a la versión anterior, es lo correcto: la copia buena es la que se hizo antes
-      de cambiarla. Si pones una versión nueva, lanza antes una copia, con
-      svc systemctl --user start {{ backup_name }}.service (docs/IMAGE_UPDATES.md, apartado 6).
-  when: backup_image_changes and backup_image_broken
+    backup_image_back: >-
+      {{ backup_image_previous.rc == 0 and backup_image_previous.stdout | trim == backup_image_new }}
 
 - name: Back up first
   ansible.builtin.include_tasks: run_now.yml
-  when: backup_image_changes and not backup_image_broken
+  when: backup_image_changes
   vars:
     backup_now_reason: pre-upgrade
     backup_now_missing_msg: >-
@@ -86,3 +71,25 @@
     backup_now_failed_msg: >-
       The backup before changing the image of {{ backup_image_container }} failed, so the image has
       NOT been changed (D11).
+    backup_now_optional_msg: >-
+      {{ (backup_image_container ~ ' vuelve a la imagen que tenía antes, y se sigue: la copia buena es la que se hizo'
+          ~ ' antes de cambiarla (docs/IMAGE_UPDATES.md, apartado 6).') if backup_image_back else '' }}
+
+# Only here, after a good copy: run_now.yml stops the playbook if it fails. Going back writes
+# nothing, so that putting the new image again requires its copy.
+- name: Remember the image it has now, to be able to go back
+  when: backup_image_changes and not backup_image_back and not ansible_check_mode
+  become: true
+  become_user: "{{ service_user }}"
+  block:
+    - name: Create the directory of the previous images
+      ansible.builtin.file:
+        path: "{{ backup_image_previous_file | dirname }}"
+        state: directory
+        mode: "0700"
+
+    - name: Write the image it has now
+      ansible.builtin.copy:
+        content: "{{ backup_image_installed.stdout | trim }}\n"
+        dest: "{{ backup_image_previous_file }}"
+        mode: "0600"

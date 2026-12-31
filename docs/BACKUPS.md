@@ -95,7 +95,8 @@ svc podman system df -v | grep prod-backup-repo
 
 ## 6. Retención: cuánto se guarda
 
-- **En la máquina:** 7 copias diarias, 12 mensuales y 5 anuales **de cada cosa y de cada motivo**, por separado. Una copia diaria nunca borra la que se hizo antes de un cambio de imagen o de un borrado. Se aplica sola al final de cada copia diaria.
+- **En la máquina:** 7 copias diarias, 12 mensuales y 5 anuales **de cada cosa y de cada motivo**, por separado. Una copia diaria nunca borra la que se hizo antes de un cambio de imagen o de un borrado. Se aplica sola al final de cada copia.
+- **Y todas las de los últimos 7 días**, aunque haya varias el mismo día. Se cuentan desde la más nueva de cada motivo: la copia de antes de una actualización sigue ahí hasta que hagas otra más de 7 días después.
 - **En el servidor de copias:** no se borra nada. Lo limita un tope de tamaño (`backup_server_max_size_gb`, 30 GB); el estado del envío dice cuánto llevas.
 
 Para ver la retención que tiene instalada una máquina:

@@ -44,8 +44,10 @@ fi
 log "$count item(s) saved"
 
 # Grouped by tags too: a daily run never removes the backup made before an image change.
-log "retention: $BACKUP_KEEP_DAILY daily, $BACKUP_KEEP_MONTHLY monthly, $BACKUP_KEEP_YEARLY yearly"
-restic forget --host "$BACKUP_HOST" --group-by host,paths,tags --keep-daily "$BACKUP_KEEP_DAILY" \
+# And everything of the last 7 days, counted from the newest copy of each group: with one a day, a
+# second copy before an image change would remove the good one of that same day.
+log "retention: the last 7 days, $BACKUP_KEEP_DAILY daily, $BACKUP_KEEP_MONTHLY monthly, $BACKUP_KEEP_YEARLY yearly"
+restic forget --host "$BACKUP_HOST" --group-by host,paths,tags --keep-within 7d --keep-daily "$BACKUP_KEEP_DAILY" \
   --keep-monthly "$BACKUP_KEEP_MONTHLY" --keep-yearly "$BACKUP_KEEP_YEARLY" --prune
 restic check
 restic stats --mode raw-data
