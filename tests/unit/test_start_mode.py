@@ -245,7 +245,7 @@ class EveryRole(unittest.TestCase):
                 self.assertIn(hours[0], [call.get("user_units_schedule") for call in calls])
 
     def test_the_default_of_an_instance_is_always(self) -> None:
-        for role in ("firefly_importer", "litellm", "pgadmin"):
+        for role in ("firefly", "firefly_importer", "litellm", "pgadmin"):
             with self.subTest(role=role):
                 defaults = yaml.safe_load((ROLES / role / "defaults/main.yml").read_text(encoding="utf-8"))
                 self.assertEqual(defaults[f"{role}_start_mode"], f"{{{{ {role}_item.start_mode | default('always') }}}}")

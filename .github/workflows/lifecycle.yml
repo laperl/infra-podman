@@ -1038,6 +1038,12 @@ jobs:
           tests/lifecycle/start-mode.sh firefly_importer ci dev-ffimport-ci tests/lifecycle/firefly_importer-vars.yml
           2>&1 | tee -a all.log
 
+      # Here and not in the firefly job: the vars file of this one declares its Firefly instance.
+      - name: "Firefly on_demand: stopped stays stopped and without error, running stays running, and back to always"
+        run: >-
+          tests/lifecycle/start-mode.sh firefly casa dev-ff-casa tests/lifecycle/firefly_importer-vars.yml
+          2>&1 | tee -a all.log
+
       - name: Retire it; Firefly keeps running, still on the network of the pair
         run: |
           tests/lifecycle/playbook.sh -i "$INV" $IM -e firefly_importer_retire=ci playbooks/firefly_importer.yml 2>&1 | tee -a all.log

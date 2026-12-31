@@ -24,6 +24,8 @@
 #             firefly_image; for example firefly_canary_image for a canary)
 #   language, timezone, log_level, memory, cpus, pids_limit, start_timeout, tasks_schedule:
 #             as the defaults below
+#   start_mode: always, or on_demand to start it yourself when you need it (default always,
+#             R72, docs/START_MODE.md). Its importer and its tasks start it too (R74)
 #   backup:   what the daily backup of the machine copies of this instance, besides its
 #             database: a list of names, of [uploads] (the volume of attachments). Default
 #             [], nothing
@@ -48,10 +50,6 @@ firefly_purge: ""
 firefly_purging: false
 
 firefly_state: present
-
-# Who starts it (R72, docs/START_MODE.md). Always, and not a setting yet: its database, its daily tasks and
-# the backup come first.
-firefly_start_mode: always
 
 # What this application needs to work (docs/services/README.md, section 9; R56, R59).
 # Fixed here; the network itself is the operator's, in networking of each instance, and
@@ -81,6 +79,8 @@ firefly_pg_instance: "{{ (firefly_pg_targets | first | default('pg-'))[3:] }}"
 firefly_pg_hba: "{{ firefly_item.pg_hba | default([]) }}"
 firefly_image_var: "{{ firefly_item.image | default('firefly_image') }}"
 firefly_container_image: "{{ lookup('ansible.builtin.vars', firefly_image_var) }}"
+# Who starts it (R72, docs/START_MODE.md).
+firefly_start_mode: "{{ firefly_item.start_mode | default('always') }}"
 # Language of new users and of the login page, and time zone (DEFAULT_LANGUAGE and TZ).
 firefly_language: "{{ firefly_item.language | default('en_US') }}"
 firefly_timezone: "{{ firefly_item.timezone | default('UTC') }}"

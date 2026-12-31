@@ -29,7 +29,7 @@ flowchart TD
 |  | ¿Vale? | Cuándo está en marcha, o por qué no vale |
 | --- | --- | --- |
 | Servicio, `always` | ✅ | Desde que se enciende la máquina, hasta que tú la pares |
-| Servicio, `on_demand` | ✅ | Cuando tú lo arranques |
+| Servicio, `on_demand` | ✅ | Cuando lo arranques tú, u otro que lo necesite |
 | Servicio, `always` y `schedule` | ❌ | Error: lo que está siempre en marcha no tiene hora de arrancar |
 | Servicio, `on_demand` y `schedule` | ❌ | Error: nadie lo pararía |
 | Tarea, `always` | ❌ | Error: una tarea termina, no puede estar siempre en marcha |
