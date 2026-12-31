@@ -17,7 +17,7 @@ El día a día: qué hay en marcha, cómo van las copias, cómo lanzar algo a ma
 | Contenedor | Máquina | Cómo corre | Quién lo lanza |
 | --- | --- | --- | --- |
 | `prod-pg-main` (Postgres) | Portátil | **Siempre** | systemd, al encender |
-| `prod-ff-<instancia>` (Firefly III, uno por instancia) | Portátil | **Siempre** | systemd, al encender, cuando Postgres está sano |
+| `prod-ff-<instancia>` (Firefly III, uno por instancia) | Portátil | Según su `start_mode` | systemd al encender (`always`), o tú (`on_demand`); espera a que Postgres esté sano |
 | `prod-ff-<instancia>-cron` (tareas de esa instancia) | Portátil | No es un contenedor: lanza una orden dentro de su Firefly | `prod-ff-<instancia>-cron.timer`, a la hora de su `tasks_schedule` |
 | `prod-pgadmin-<instancia>` (pgAdmin 4, normalmente una) | Portátil | Según su `start_mode` | systemd al encender (`always`), o tú (`on_demand`) |
 | `prod-ffimport-<instancia>` (Data Importer de Firefly, normalmente uno) | Portátil | Según su `start_mode` | systemd al encender (`always`), o tú (`on_demand`) |

@@ -13,7 +13,7 @@
 # Every combination: is it accepted? The key of the accepted ones names a column of "events".
 modes:
   - {kind: service, mode: always, schedule: false, column: service_always, text: "Desde que se enciende la máquina, hasta que tú la pares"}
-  - {kind: service, mode: on_demand, schedule: false, column: service_on_demand, text: Cuando tú lo arranques}
+  - {kind: service, mode: on_demand, schedule: false, column: service_on_demand, text: "Cuando lo arranques tú, u otro que lo necesite"}
   - {kind: service, mode: always, schedule: true, column: null, text: "Error: lo que está siempre en marcha no tiene hora de arrancar"}
   - {kind: service, mode: on_demand, schedule: true, column: null, text: "Error: nadie lo pararía"}
   - {kind: task, mode: always, schedule: false, column: null, text: "Error: una tarea termina, no puede estar siempre en marcha"}

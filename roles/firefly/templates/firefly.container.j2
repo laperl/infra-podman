@@ -82,8 +82,8 @@ HealthTimeout=10s
 DropCapability=all
 NoNewPrivileges=true
 # Resource limits (R46), the only place they are written (docs/COMPATIBILITY.md). StopSignal=
-# does not exist in Quadlet 4.9: SIGINT, as in Firefly's official docker-compose.yml.
-PodmanArgs=--memory={{ firefly_memory }} --cpus={{ firefly_cpus }} --stop-signal=SIGINT
+# does not exist in Quadlet 4.9: SIGTERM, so that stopping it ends without error (R74).
+PodmanArgs=--memory={{ firefly_memory }} --cpus={{ firefly_cpus }} --stop-signal=SIGTERM
 PidsLimit={{ firefly_pids_limit }}
 
 [Service]
