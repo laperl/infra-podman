@@ -2,17 +2,14 @@
 # Included by main.yml: everything pgAdmin needs, checked before anything changes, each
 # with what to do about it. Only reads.
 
-- name: Check that its PostgreSQL instances exist
-  ansible.builtin.command:
-    cmd: podman container exists {{ item }}
+# Installed, running or not: on demand they are stopped until pgAdmin starts them (R74).
+- name: Check that its PostgreSQL instances are installed
+  ansible.builtin.stat:
+    path: "{{ service_user_home }}/.config/containers/systemd/{{ item }}.container"
   loop: "{{ pgadmin_pg_names }}"
-  environment: "{{ pgadmin_env }}"
   become: true
   become_user: "{{ service_user }}"
-  register: pgadmin_pg_exists
-  changed_when: false
-  failed_when: pgadmin_pg_exists.rc not in [0, 1]
-  check_mode: false
+  register: pgadmin_pg_installed
 
 - name: Check that its networks to them exist (created by the postgres playbook)
   ansible.builtin.command:
@@ -39,7 +36,7 @@
       (docs/NETWORK.md, docs/services/pgadmin.md, section 3).
     quiet: true
   vars:
-    pgadmin_pg_missing: "{{ pgadmin_pg_exists.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') | list }}"
+    pgadmin_pg_missing: "{{ pgadmin_pg_installed.results | rejectattr('stat.exists') | map(attribute='item') | list }}"
     pgadmin_net_missing: "{{ pgadmin_net_exists.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') | list }}"
 
 - name: Require its secret

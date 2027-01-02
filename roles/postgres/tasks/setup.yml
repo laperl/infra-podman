@@ -1,7 +1,10 @@
 ---
-# Included by main.yml once the container is installed and healthy. Everything runs
-# through psql inside the container, on its socket, as the superuser (docs/POSTGRES.md):
-# the container has no network to connect to from outside.
+# Included by main.yml once the container is installed and, if it must be running, healthy.
+# Everything runs through psql inside the container, on its socket, as the superuser
+# (docs/POSTGRES.md): the container has no network to connect to from outside.
+#
+# An apply does not start what is stopped on demand (R75, docs/START_MODE.md): then none of this is
+# done, it says so, and the next apply with it running does it.
 #
 # 1. Check how the instance was created (R34). Those parameters only take effect on an
 #    empty volume: if they differ, stop and tell the operator. Never recreate (D11).
@@ -21,16 +24,34 @@
   failed_when: false
   check_mode: false
 
-# In a plan the container may not exist yet, or may be about to restart with a new unit.
+# In an apply, quadlet_deploy says it: with always, one that is down is an error, as ever, and not
+# something to skip. In a plan the container may not exist yet, or may be about to restart.
+- name: Decide whether it can be asked
+  ansible.builtin.set_fact:
+    postgres_answers: >-
+      {{ postgres_running.stdout == 'true' if ansible_check_mode else postgres_name in quadlet_deploy_running }}
+
 - name: Say what a plan cannot check
   ansible.builtin.debug:
     msg: >-
       {{ postgres_name }} is not running: the plan cannot read its parameters. apply checks
       them once it starts.
-  when: ansible_check_mode and postgres_running.stdout != 'true'
+  when: not postgres_answers and postgres_start_mode == 'always'
+
+- name: Say that it is stopped, and nothing inside it was looked at
+  ansible.builtin.debug:
+    msg: >-
+      AVISO: {{ postgres_name }} está parada: no he mirado ni cambiado sus bases, usuarios ni contraseñas.
+      Para hacerlo, arráncala y repite: svc systemctl --user start {{ postgres_name }}.service
+  when: not postgres_answers and postgres_start_mode == 'on_demand'
+
+# The network of a new client exists now: its line is there when something starts it.
+- name: Write pg_hba.conf with the subnets of new networks, for when it starts
+  ansible.builtin.include_tasks: hba.yml
+  when: not postgres_answers and not ansible_check_mode
 
 - name: Check and converge the instance
-  when: not ansible_check_mode or postgres_running.stdout == 'true'
+  when: postgres_answers
   vars:
     postgres_psql: [podman, exec, -i, "{{ postgres_name }}", psql, -X, -q, -t, -A, -v, ON_ERROR_STOP=1, -U, "{{ postgres_superuser }}"]
     # What may be missing in the database postgres, in the order it is fixed. Each query

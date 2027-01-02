@@ -249,6 +249,18 @@ class AppContract(unittest.TestCase):
                 arrows |= {(task, kind, short) for short, (kind, _) in found.items()}
         self.assertEqual(graph(), (names, arrows), "write it by hand in docs/START_MODE.md: its graph is not what the units say")
 
+    def test_nobody_else_needs_anything(self) -> None:
+        # The graph shows the applications and their tasks. Any other container that needed one would be
+        # an arrow that nobody sees: PostgreSQL, the observability, the server of the copies…
+        seen = {path for _, path in tasks_of_the_platform()}
+        seen |= {path for role in application_roles() for path in (REPO / "roles" / role / "templates").glob("*.container.j2")}
+        others = [path for kind in ("container", "service") for path in sorted((REPO / "roles").glob(f"*/templates/*.{kind}.j2"))
+                  if path not in seen]
+        self.assertIn("pg.container.j2", [path.name for path in others])
+        for path in others:
+            with self.subTest(unit=path.name):
+                self.assertEqual(needs(path.parts[-3], path.read_text()), {}, "add it to the graph of docs/START_MODE.md (R74)")
+
     def test_only_pgadmin_administers_postgres(self) -> None:
         # R37: the superuser over TCP, only from the network of pgAdmin. A fixed exception,
         # not something any application can ask for.

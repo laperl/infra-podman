@@ -83,7 +83,15 @@ units=$(getent passwd svc_runner | cut -d: -f6)/.config/containers/systemd
 # This must be the laptop: the local backup unit says which restic image to use.
 img=$(sudo sed -n 's/^Image=//p' "$units/$env-backup.container" 2>/dev/null || true)
 [[ -n $img ]] || die "aquí no está $env-backup.container: ejecútalo en el portátil, con el playbook backup aplicado"
-svc podman container exists "$container" || die "no existe el contenedor $container: ¿es esa la instancia? (svc podman ps)"
+sudo test -e "$units/$container.container" || die "$container no está instalado aquí: ¿es esa la instancia? (svc systemctl --user list-units --all '$env-pg-*')"
+# Stopped on demand (docs/START_MODE.md), it is started and stays running: this needs it.
+svc systemctl --user is-active --quiet "$container.service" || echo "$container está parado: lo arranco, y se queda en marcha."
+svc systemctl --user start "$container.service" || die "$container no arranca. Mira por qué: sudo journalctl _SYSTEMD_USER_UNIT=$container.service -n 50"
+deadline=$((SECONDS + 300))
+until svc podman healthcheck run "$container" >/dev/null 2>&1 </dev/null; do
+  ((SECONDS < deadline)) || die "$container no está sano tras esperar 5 minutos. Mira por qué: sudo journalctl _SYSTEMD_USER_UNIT=$container.service -n 50"
+  sleep 3
+done
 su=$(svc podman exec "$container" printenv POSTGRES_USER)
 
 # Without -i: podman would swallow this script's stdin (the answer to --swap, the restic key).

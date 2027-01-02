@@ -71,6 +71,21 @@ OUTSIDE = {
 }
 
 
+# The applications by instances, PostgreSQL too: today's and the ones that come.
+APPS = yaml.safe_load((ROOT / "playbooks/group_vars/all/apps.yml").read_text(encoding="utf-8"))["infra_apps"]
+
+# Who may start something of the service user by itself (R75). Any other role that does it has to ask
+# first whether it must be running, with quadlet_deploy_running.
+STARTS = {
+    "roles/quadlet_deploy": "it is the one that knows who must be running",
+    "roles/user_units": "timers, not containers",
+    "roles/host_base": "the systemd of the machine, before there is any container",
+    "roles/obs_agent/tasks/install.yml": "the timer that reads the GPU, of the systemd of the machine",
+    "roles/backup/tasks/notify.yml": "the timer of the operator's own session",
+    "roles/backup/tasks/run_now.yml": "the copy that an apply needs before it changes something (R74)",
+}
+
+
 def load(name: str, path: str):
     spec = importlib.util.spec_from_file_location(name, ROOT / path)
     module = importlib.util.module_from_spec(spec)
@@ -87,6 +102,33 @@ def templates() -> list[Path]:
     """Every container and every task of the service user, of every role."""
     return sorted(ROLES.glob("*/templates/*.container.j2")) + [
         path for path in sorted(ROLES.glob("*/templates/*.service.j2")) if path.name not in OUTSIDE]
+
+
+def steps(tasks: list) -> list[dict]:
+    """Every task of a file, also the ones inside a block, each with the conditions of its blocks."""
+    found = []
+    for task in tasks or []:
+        inner = [step for part in ("block", "rescue", "always") for step in steps(task.get(part))]
+        found += [{**step, "when": f"{step.get('when', '')} {task.get('when', '')}"} for step in inner] or [task]
+    return found
+
+
+def starts_something(task: dict) -> bool:
+    """Whether it starts or restarts a unit or a container, with a module or with an order."""
+    for module in ("ansible.builtin.systemd_service", "ansible.builtin.systemd", "ansible.builtin.service"):
+        if (task.get(module) or {}).get("state") in ("started", "restarted"):
+            return True
+    orders = [str(task.get(f"ansible.builtin.{module}") or "") for module in ("command", "shell", "raw", "script")]
+    words = " ".join(re.findall(r"[\w.-]+", " ".join(orders)))
+    return bool(re.search(r"\bsystemctl\b.* (re)?start\b|\bpodman (container )?(re)?start\b", words))
+
+
+def starts_without_asking(role_file: str, text: str) -> list[str]:
+    """The tasks of a file that start something without asking whether it must be running."""
+    if any(role_file == known or role_file.startswith(f"{known}/") for known in STARTS):
+        return []
+    return [task["name"] for task in steps(yaml.safe_load(text))
+            if starts_something(task) and "in quadlet_deploy_running" not in str(task.get("when"))]
 
 
 class CasesAreComplete(unittest.TestCase):
@@ -245,10 +287,48 @@ class EveryRole(unittest.TestCase):
                 self.assertIn(hours[0], [call.get("user_units_schedule") for call in calls])
 
     def test_the_default_of_an_instance_is_always(self) -> None:
-        for role in ("firefly", "firefly_importer", "litellm", "pgadmin"):
+        for role in APPS:
             with self.subTest(role=role):
                 defaults = yaml.safe_load((ROLES / role / "defaults/main.yml").read_text(encoding="utf-8"))
                 self.assertEqual(defaults[f"{role}_start_mode"], f"{{{{ {role}_item.start_mode | default('always') }}}}")
+
+    def test_no_role_starts_what_is_stopped_on_demand(self) -> None:
+        # R75: what an application sets up by itself, it does in its own tasks, and only while it runs.
+        files = sorted(ROLES.glob("*/tasks/*.yml")) + sorted(ROLES.glob("*/handlers/*.yml"))
+        for path in files:
+            with self.subTest(file=str(path.relative_to(ROOT))):
+                self.assertEqual(starts_without_asking(str(path.relative_to(ROOT)), path.read_text(encoding="utf-8")), [],
+                                 "ask first: when: <name> in quadlet_deploy_running (docs/START_MODE.md)")
+        for known in STARTS:
+            self.assertTrue((ROOT / known).exists(), f"{known} is not there any more")
+
+    def test_a_role_that_starts_it_without_asking_is_noticed(self) -> None:
+        good = "- name: x\n  ansible.builtin.systemd_service: {name: a.service, state: restarted}\n  when: a in quadlet_deploy_running\n"
+        bad = [good[:good.index("  when")], "- name: x\n  block:\n" + "".join(f"    {line}\n" for line in good[:good.index("  when")].splitlines()),
+               "- name: x\n  ansible.builtin.command: {argv: [systemctl, --user, start, a.service]}\n",
+               "- name: x\n  ansible.builtin.command: podman start a\n"]
+        self.assertEqual(starts_without_asking("roles/new/tasks/main.yml", good), [])
+        for text in bad:
+            with self.subTest(text=text):
+                self.assertEqual(starts_without_asking("roles/new/tasks/main.yml", text), ["x"])
+
+    def test_a_role_that_works_inside_its_container_asks_whether_it_runs(self) -> None:
+        found = set()
+        for role in sorted(path.name for path in ROLES.iterdir()):
+            text = "".join(path.read_text(encoding="utf-8") for path in sorted((ROLES / role / "tasks").glob("*.yml")))
+            if re.search(r"podman['\", ]+exec\b", re.sub(r"^\s*#.*$", "", text, flags=re.M)):
+                found.add(role)
+                with self.subTest(role=role):
+                    self.assertRegex(text, rf"{role}_name in quadlet_deploy_running", "stopped on demand, there is nobody to ask")
+        self.assertLessEqual({"postgres", "litellm"}, found)
+
+    def test_every_application_is_tried_with_its_real_image(self) -> None:
+        # tests/lifecycle/start-mode.sh: stopped stays stopped, running stays running, back to always.
+        jobs = yaml.safe_load((ROOT / ".github/workflows/lifecycle.yml").read_text(encoding="utf-8"))["jobs"]
+        orders = " ".join(step.get("run", "") for job in jobs.values() for step in job.get("steps", []))
+        for role in APPS:
+            with self.subTest(role=role):
+                self.assertTrue(f"tests/lifecycle/start-mode.sh {role} " in orders, "add the step to its job of lifecycle.yml")
 
     def test_check_knows_the_containers_without_instances(self) -> None:
         apps = yaml.safe_load((ROOT / "playbooks/group_vars/all/apps.yml").read_text(encoding="utf-8"))

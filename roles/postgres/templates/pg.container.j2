@@ -60,9 +60,9 @@ DropCapability=all
 AddCapability=CHOWN SETUID SETGID FOWNER DAC_OVERRIDE
 NoNewPrivileges=true
 # Resource limits: the only place they are written (docs/COMPATIBILITY.md).
-PodmanArgs=--memory={{ postgres_memory }} --cpus={{ postgres_cpus }}
-PidsLimit={{ postgres_pids_limit }}
-ShmSize={{ postgres_shm_size }}
+PodmanArgs=--memory={{ postgres_item.memory | default(postgres_memory) }} --cpus={{ postgres_item.cpus | default(postgres_cpus) }}
+PidsLimit={{ postgres_item.pids_limit | default(postgres_pids_limit) }}
+ShmSize={{ postgres_item.shm_size | default(postgres_shm_size) }}
 
 [Service]
 Restart=on-failure
