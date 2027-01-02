@@ -5,9 +5,9 @@
 postgres_instance: main
 postgres_state: present
 
-# Who starts it (R72, docs/START_MODE.md). Always, and not a setting yet: the daily backup and the
-# applications need it running.
-postgres_start_mode: always
+# Who starts it (R72, docs/START_MODE.md): start_mode of the instance. With on_demand, what needs it
+# starts it (R74), and an apply does not: its databases and users are only set up while it runs (R75).
+postgres_start_mode: "{{ postgres_item.start_mode | default('always') }}"
 
 # The administrator role (docs/POSTGRES.md, section 1). A name chosen by the operator, so
 # it is DATA: each instance declares it in the data repository (superuser:). No default
@@ -73,8 +73,9 @@ postgres_group_names: >-
 # Podman chooses it when it creates the network. Only for CI renders; do not override.
 postgres_subnets: {}
 
-# Resource limits, in one place (ROADMAP). Podman 4.9 has no Memory= key, so they go
-# through PodmanArgs (docs/COMPATIBILITY.md). Values for a 16 GB laptop.
+# Resource limits of every instance of the machine; an instance may have its own, with the short
+# name (memory, cpus, pids_limit, shm_size), and that one wins. Podman 4.9 has no Memory= key, so
+# they go through PodmanArgs (docs/COMPATIBILITY.md). Values for a 16 GB laptop.
 postgres_memory: 1g
 postgres_cpus: "2"
 postgres_pids_limit: 500

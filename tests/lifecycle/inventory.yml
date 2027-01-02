@@ -9,6 +9,7 @@ all:
     # Who reads each secret of these jobs (roles/podman_secrets). The values are made in CI.
     infra_secrets:
       - {name: pg-main-superuser-password, group: postgres_hosts, readers: [pg-main]}
+      - {name: pg-other-superuser-password, group: postgres_hosts, readers: [pg-other]}
       - {name: demo-app-db-password, group: postgres_hosts, readers: [pg-main, ff-demo]}
       - {name: demo-rw-db-password, group: postgres_hosts, readers: [pg-main, ff-demo]}
       - {name: demo-ro-db-password, group: postgres_hosts, readers: [pg-main, ff-demo]}

@@ -25,8 +25,8 @@
   failed_when: false
   check_mode: false
 
-# Not running (first deploy, or stopped): nothing can be read, so nothing is dropped now;
-# the next apply will.
+# Not running (first deploy, or stopped): nothing can be read, so nothing is dropped now, not even
+# if something starts it later in this apply. The next one with it running will, and its plan says it.
 - name: Work out what to drop
   when: postgres_running.rc == 0 and postgres_running.stdout == 'true'
   vars:

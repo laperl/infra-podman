@@ -432,6 +432,81 @@ jobs:
           $C db handmade present
           $C role handmade_user present
 
+      # R72 and R75, docs/START_MODE.md: what needs it starts it, and an apply does not.
+      - name: "Start mode on_demand: stopped stays stopped and without error, running stays running, and back to always"
+        run: >-
+          tests/lifecycle/start-mode.sh postgres main dev-pg-main tests/lifecycle/apps-step3.yml
+          2>&1 | tee -a all.log
+
+      # R75: its databases are only set up while it runs. Meanwhile main, on the same machine, goes on.
+      - name: Another one on demand is installed stopped, set up while it runs, and nothing in it changes when stopped
+        env:
+          AS: tests/lifecycle/as-svc.sh
+          OTHER: dev-pg-other
+          BOTH: '{"ci_databases": [{"name": "demo4"}, {"name": "demo5"}]}'
+          ONE: '{"ci_databases": [{"name": "demo4"}]}'
+        run: |
+          bad() { echo "::error::$1: $(grep -E 'AVISO|changed=' two.log | tr '\n' ' ')"; exit 1; }
+          play() {
+            tests/lifecycle/playbook.sh -i "$INV" -e @tests/lifecycle/postgres-two.yml "$@" playbooks/postgres.yml > two.log 2>&1 \
+              || { cat two.log; exit 1; }
+            cat two.log >> all.log
+          }
+          no_changes() { grep -Eq 'changed=0 +unreachable=0 +failed=0' two.log || bad "the second apply changed something"; }
+          untouched() { # untouched <its state>: still like that, the apply says it, and main goes on
+            [[ $($AS systemctl --user show "$OTHER.service" --property=ActiveState --value) == "$1" ]] || bad "$OTHER is not $1"
+            grep -q "AVISO: $OTHER está parada" two.log || bad "it does not say that $OTHER is stopped"
+            if grep -q 'AVISO: dev-pg-main' two.log; then bad "it says that main is stopped"; fi
+            $AS podman healthcheck run dev-pg-main
+          }
+          start() {
+            $AS systemctl --user start "$OTHER.service"
+            for _ in $(seq 1 30); do $AS podman healthcheck run "$OTHER" && return; sleep 3; done
+            bad "$OTHER is not healthy"
+          }
+          databases() { # databases <expected>
+            got=$($AS podman exec "$OTHER" psql -X -U ci_admin -d postgres -tAq \
+              -c "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname LIKE 'demo%'" </dev/null)
+            [[ $got == "$1" ]] || bad "$OTHER has the databases '$got', not '$1'"
+          }
+          v=$(openssl rand -hex 24)
+          echo "::add-mask::$v"
+          echo "$v" >> "$RUNNER_TEMP/pw"
+          printf '%s' "$v" | $AS podman secret create "$OTHER-superuser-password" -
+          play -e "$BOTH" --check
+          untouched inactive
+          play -e "$BOTH"
+          untouched inactive
+          play -e "$BOTH"
+          untouched inactive
+          no_changes
+          start
+          databases ""
+          play -e "$BOTH"
+          databases "demo4 demo5"
+          [[ $($AS podman inspect "$OTHER" --format '{{.HostConfig.Memory}}') == 536870912 ]] || bad "$OTHER does not have its own limit of memory"
+          play -e "$BOTH"
+          no_changes
+          # A database that is no longer in the inventory: not dropped while it is stopped.
+          $AS systemctl --user stop "$OTHER.service"
+          play -e "$ONE"
+          untouched inactive
+          start
+          databases "demo4 demo5"
+          # With an error: neither started nor in the way of main. The unit of the repository is not touched.
+          $AS systemctl --user stop "$OTHER.service"
+          # shellcheck disable=SC2016  # expanded as the service user
+          $AS sh -c 'd=$HOME/.config/systemd/user/$1.service.d; mkdir -p "$d"; printf "[Service]\nExecStartPre=/bin/false\n" >"$d/broken.conf"' sh "$OTHER"
+          $AS systemctl --user daemon-reload
+          $AS systemctl --user start "$OTHER.service" || true
+          for _ in $(seq 1 20); do [[ $($AS systemctl --user is-active "$OTHER.service") == failed ]] && break; sleep 1; done
+          play -e "$BOTH"
+          untouched failed
+          # shellcheck disable=SC2016
+          $AS sh -c 'rm "$HOME/.config/systemd/user/$1.service.d/broken.conf"' sh "$OTHER"
+          play -e "$BOTH" -e postgres_retire=other
+          if $AS systemctl --user cat "$OTHER.service" > /dev/null 2>&1; then bad "$OTHER is still installed"; fi
+
       # deploy.sh apply postgres --retire main (docs/POSTGRES.md, section 7): only a
       # declared instance; stops it and keeps its volume.
       - name: Retire the instance, keeping the volume (SPEC 4.2)
@@ -868,6 +943,16 @@ jobs:
       - name: "Start mode manual: stopped stays stopped, running stays running, and back to always"
         run: tests/lifecycle/start-mode.sh pgadmin ci dev-pgadmin-ci tests/lifecycle/pgadmin-vars.yml 2>&1 | tee -a all.log
 
+      # R75: a PostgreSQL that is installed and stopped is not one that is missing.
+      - name: With its PostgreSQL stopped, its apply changes nothing and leaves it stopped
+        run: |
+          $AS systemctl --user stop dev-pg-main.service
+          tests/lifecycle/playbook.sh -i "$INV" $PA playbooks/pgadmin.yml 2>&1 | tee stopped.log | tee -a all.log
+          grep -Eq 'changed=0 +unreachable=0 +failed=0' stopped.log || { echo "::error::the apply changed something"; exit 1; }
+          if $AS systemctl --user is-active dev-pg-main.service; then echo "::error::the apply started dev-pg-main"; exit 1; fi
+          $AS systemctl --user start dev-pg-main.service
+          for _ in $(seq 1 30); do $AS podman healthcheck run dev-pg-main && break; sleep 3; done
+
       - name: Retire it, keeping its volume; PostgreSQL keeps running
         run: |
           tests/lifecycle/playbook.sh -i "$INV" $PA -e pgadmin_retire=ci playbooks/pgadmin.yml 2>&1 | tee -a all.log
@@ -1043,6 +1128,14 @@ jobs:
         run: >-
           tests/lifecycle/start-mode.sh firefly casa dev-ff-casa tests/lifecycle/firefly_importer-vars.yml
           2>&1 | tee -a all.log
+
+      # R75: a PostgreSQL that is installed and stopped is not one that is missing. Firefly starts it.
+      - name: With its PostgreSQL stopped, apply firefly starts Firefly, and it starts PostgreSQL
+        run: |
+          $AS systemctl --user stop dev-pg-main.service
+          tests/lifecycle/playbook.sh -i "$INV" $IM playbooks/firefly.yml 2>&1 | tee -a all.log
+          $AS systemctl --user is-active dev-pg-main.service
+          tests/lifecycle/check-firefly.sh running casa
 
       - name: Retire it; Firefly keeps running, still on the network of the pair
         run: |

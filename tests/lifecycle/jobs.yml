@@ -103,12 +103,13 @@ rules:
     paths:
       - tests/lifecycle/check-postgres-apps.sh
       - tests/lifecycle/apps-*.yml
+      - tests/lifecycle/postgres-two.yml
       - docs/POSTGRES.md
     jobs: [postgres, backup]
 
   - name: Start mode of an instance (R72)
     paths: [tests/lifecycle/start-mode.sh]
-    jobs: [pgadmin, firefly_importer, litellm]
+    jobs: [postgres, pgadmin, firefly_importer, litellm]
 
   # Every case of docs/START_MODE.md, with probes, and what check says of them.
   - name: Start mode, every case (R72)
@@ -200,7 +201,7 @@ rules:
       - tests/lifecycle/check-operations.sh
       - docs/OPERATIONS.md
       - playbooks/files/machine-report.py
-    jobs: [firefly, pgadmin, firefly_importer, backup-copy, obs-store, obs-agent, litellm]
+    jobs: [postgres, firefly, pgadmin, firefly_importer, backup-copy, obs-store, obs-agent, litellm]
 
   - name: LiteLLM
     paths:

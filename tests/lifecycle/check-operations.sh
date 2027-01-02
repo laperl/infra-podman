@@ -230,7 +230,10 @@ exec bash -c "$*"
 SSH
     chmod 755 "$work/bin/ssh"
     export PATH="$work/bin:$PATH"
+    # Stopped, the script starts it and leaves it running (docs/START_MODE.md).
+    "$here/as-svc.sh" systemctl --user stop dev-pg-main.service
     run restore-script-local
+    expect restore-script-local '^dev-pg-main está parado: lo arranco'
     expect restore-script-local '^IGUALES'
     expect restore-script-local '^VERIFICADA'
     run restore-script-server "$(keyfile)"
